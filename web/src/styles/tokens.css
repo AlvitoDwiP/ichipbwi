@@ -1,0 +1,35 @@
+:root {
+  --bg-canvas: #F7F1E8;
+  --bg-surface: #FFFDF9;
+  --bg-soft: #EFE5D8;
+  --border-subtle: #E6D8C6;
+
+  --brand-maroon: #8E1F2A;
+  --brand-maroon-dark: #6E151E;
+  --brand-maroon-soft: #FBE9EB;
+
+  --accent-green: #1E5C34;
+  --accent-green-soft: #E3F3E8;
+
+  --ink-primary: #261B18;
+  --ink-secondary: #6A5A53;
+  --ink-muted: #9A8A82;
+
+  --status-baru-bg: #FEF3C7;
+  --status-baru-fg: #92400E;
+  --status-disiapkan-bg: #FFEDD5;
+  --status-disiapkan-fg: #C2410C;
+  --status-selesai-bg: #DCFCE7;
+  --status-selesai-fg: #1E5C34;
+  --status-batal-bg: #F1F5F9;
+  --status-batal-fg: #475569;
+
+  --radius-card: 22px;
+  --radius-pill: 999px;
+  --radius-input: 14px;
+  --shadow-card: 0 6px 20px rgba(72, 34, 24, 0.06);
+  --shadow-float: 0 12px 32px rgba(56, 18, 22, 0.16);
+
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}

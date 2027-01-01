@@ -1,0 +1,10 @@
+{
+  "name": "ichip — Definitely Delicious",
+  "short_name": "ichip",
+  "description": "Pesan dimsum ichip Banyuwangi, lacak pesanan, dan kasir UMKM.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F1E8",
+  "theme_color": "#8E1F2A",
+  "icons": []
+}
