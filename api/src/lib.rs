@@ -103,6 +103,67 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
                 routes::catalog::handle_update_store_settings(req, &db).await
             }
 
+            // Staff Orders & Rekap Masak
+            (Method::Get, "/api/staff/orders") => routes::orders::handle_list_orders(req, &db).await,
+            (Method::Post, "/api/staff/orders") => {
+                routes::orders::handle_create_staff_order(req, &db).await
+            }
+            (Method::Get, "/api/staff/rekap-masak") => {
+                routes::orders::handle_rekap_masak(req, &db).await
+            }
+            (Method::Patch, p) if p.starts_with("/api/staff/orders/") && p.ends_with("/status") => {
+                match parse_id(p, "/api/staff/orders/", "/status") {
+                    Some(id) => routes::orders::handle_update_order_status(req, &db, id).await,
+                    None => routes::auth::json_error(400, "ID order tidak valid"),
+                }
+            }
+            (Method::Post, p) if p.starts_with("/api/staff/orders/") && p.ends_with("/payments") => {
+                match parse_id(p, "/api/staff/orders/", "/payments") {
+                    Some(id) => routes::orders::handle_record_payment(req, &db, id).await,
+                    None => routes::auth::json_error(400, "ID order tidak valid"),
+                }
+            }
+            (Method::Post, p) if p.starts_with("/api/staff/orders/") && p.ends_with("/cancel") => {
+                match parse_id(p, "/api/staff/orders/", "/cancel") {
+                    Some(id) => routes::orders::handle_cancel_order(req, &db, id).await,
+                    None => routes::auth::json_error(400, "ID order tidak valid"),
+                }
+            }
+            (Method::Patch, p) if p.starts_with("/api/staff/orders/") => {
+                match parse_id(p, "/api/staff/orders/", "") {
+                    Some(id) => routes::orders::handle_edit_order(req, &db, id).await,
+                    None => routes::auth::json_error(400, "ID order tidak valid"),
+                }
+            }
+            (Method::Delete, p) if p.starts_with("/api/admin/orders/") => {
+                match parse_id(p, "/api/admin/orders/", "") {
+                    Some(id) => routes::orders::handle_delete_order(req, &db, id).await,
+                    None => routes::auth::json_error(400, "ID order tidak valid"),
+                }
+            }
+
+            // Expense Ticketing (Kasir submit pending, Admin review)
+            (Method::Post, "/api/staff/expenses") => {
+                routes::expenses::handle_create_expense(req, &db).await
+            }
+            (Method::Get, "/api/staff/expenses/mine") => {
+                routes::expenses::handle_list_my_expenses(req, &db).await
+            }
+            (Method::Get, "/api/admin/expenses") => {
+                routes::expenses::handle_list_admin_expenses(req, &db).await
+            }
+            (Method::Patch, p) if p.starts_with("/api/admin/expenses/") && p.ends_with("/review") => {
+                match parse_id(p, "/api/admin/expenses/", "/review") {
+                    Some(id) => routes::expenses::handle_review_expense(req, &db, id).await,
+                    None => routes::auth::json_error(400, "ID pengeluaran tidak valid"),
+                }
+            }
+
+            // Admin Financial Reports
+            (Method::Get, "/api/admin/reports/summary") => {
+                routes::reports::handle_admin_report_summary(req, &db).await
+            }
+
             _ => routes::auth::json_error(404, "Endpoint tidak ditemukan"),
         };
     }
