@@ -35,19 +35,16 @@ export function renderPublicHome(
     container.innerHTML = `
       <header class="topbar">
         <div class="brand-lockup">
-          <div class="brand-badge">ic</div>
+          <button type="button" class="brand-badge" id="go-admin-btn" title="Portal Admin & Kasir" aria-label="Masuk Portal Admin & Kasir" style="border:none;cursor:pointer;">ic</button>
           <div>
             <div class="brand-title">${esc(catalog.store.store_name || 'ichip')}</div>
             <div class="brand-sub">${esc(catalog.store.tagline || 'definitely delicious')}</div>
           </div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <button type="button" class="btn-secondary" style="min-height:36px;padding:6px 12px;font-size:12px;" id="go-admin-btn">Kasir</button>
-          <button type="button" class="icon-btn" id="top-cart-btn" aria-label="Keranjang">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
-            ${cartCount > 0 ? `<span class="badge-count">${cartCount}</span>` : ''}
-          </button>
-        </div>
+        <button type="button" class="icon-btn" id="top-cart-btn" aria-label="Keranjang">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+          ${cartCount > 0 ? `<span class="badge-count">${cartCount}</span>` : ''}
+        </button>
       </header>
 
       <h1 class="hero-headline">Mau dimsum apa<br/>hari ini?</h1>
