@@ -1,7 +1,10 @@
 import type { AuthUser, PublicCatalogResponse } from '../../lib/types.ts';
 import { apiFetch } from '../../lib/api.ts';
 import { esc, formatRupiah, paymentLabel, statusLabel } from '../../lib/format.ts';
+import { attachPullToRefresh, attachSheetDrag, skeletonCardsHtml } from '../../lib/gestures.ts';
+import { runMorphButton } from '../../lib/morph-button.ts';
 import { buildStaffReplyWaUrl } from '../../lib/wa-templates.ts';
+import { openChatbotDrawer } from '../../components/chatbot-fab.ts';
 import { openOrderEditorSheet } from '../../components/order-editor-sheet.ts';
 import { showToast } from '../../components/toast.ts';
 
@@ -91,26 +94,34 @@ export function renderStaffOrders(
           </div>
           <div style="display:flex;gap:8px;">
             <button type="button" class="btn-secondary" id="pay-cancel" style="flex:1;">Batal</button>
-            <button type="submit" class="btn-primary" style="flex:1.4;">Simpan Bayar</button>
+            <button type="submit" class="btn-primary" id="pay-submit-btn" style="flex:1.4;">Simpan Bayar</button>
           </div>
         </form>
       </div>
     `;
+    const panel = backdrop.querySelector<HTMLElement>('.sheet-panel')!;
+    const closeSheet = attachSheetDrag(backdrop, panel);
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) backdrop.remove();
+      if (e.target === backdrop) closeSheet();
     });
-    backdrop.querySelector('#pay-cancel')?.addEventListener('click', () => backdrop.remove());
+    backdrop.querySelector('#pay-cancel')?.addEventListener('click', () => closeSheet());
     backdrop.querySelector<HTMLFormElement>('#pay-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const btn = backdrop.querySelector<HTMLButtonElement>('#pay-submit-btn');
+      if (!btn) return;
       const amount = Number(backdrop.querySelector<HTMLInputElement>('#pay-amt')?.value || 0);
       const method = backdrop.querySelector<HTMLSelectElement>('#pay-method')?.value || 'tunai';
       try {
-        await apiFetch(`/api/staff/orders/${order.id}/payments`, {
-          method: 'POST',
-          body: JSON.stringify({ amount, method }),
-        });
-        showToast('Pembayaran tercatat');
-        backdrop.remove();
+        await runMorphButton(
+          btn,
+          () =>
+            apiFetch(`/api/staff/orders/${order.id}/payments`, {
+              method: 'POST',
+              body: JSON.stringify({ amount, method }),
+            }),
+          'Pembayaran Tercatat!'
+        );
+        closeSheet();
         void loadOrders();
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Gagal catat pembayaran');
@@ -129,28 +140,40 @@ export function renderStaffOrders(
       { id: 'dibatalkan', label: 'Batal' },
     ];
 
+    document.querySelector('.fab-primary')?.remove();
+    const fab = document.createElement('button');
+    fab.type = 'button';
+    fab.className = 'fab-primary';
+    fab.textContent = '+ Order';
+    fab.addEventListener('click', () => {
+      openOrderEditorSheet(catalog, 'manual', null, () => void loadOrders());
+    });
+    document.body.appendChild(fab);
+
     container.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h1 class="hero-headline" style="font-size:24px;margin:0;">Pesanan</h1>
-        <button type="button" class="btn-sm btn-sm-maroon" id="ord-new-btn">+ Order Baru</button>
-      </div>
+      <div class="sticky-top">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h1 class="hero-headline" style="font-size:22px;margin:0;">Pesanan</h1>
+          <button type="button" class="icon-btn" style="width:36px;height:36px;font-weight:800;color:var(--brand-maroon);" id="ord-help-btn" aria-label="Bantuan">?</button>
+        </div>
 
-      <div class="field" style="margin-bottom:10px;">
-        <input class="input" id="ord-search" placeholder="Cari nama, kode DSM, atau WA..." value="${esc(searchQ)}" />
-      </div>
+        <div class="field" style="margin-bottom:8px;">
+          <input class="input" id="ord-search" placeholder="Cari nama, kode DSM, atau WA..." value="${esc(searchQ)}" style="min-height:40px;" />
+        </div>
 
-      <div class="pill-row">
-        ${filters
-          .map(
-            (f) =>
-              `<button type="button" class="pill ${activeFilter === f.id ? 'active' : ''}" data-filter="${f.id}">${f.label}</button>`
-          )
-          .join('')}
+        <div class="pill-row" style="margin-bottom:0;">
+          ${filters
+            .map(
+              (f) =>
+                `<button type="button" class="pill ${activeFilter === f.id ? 'active' : ''}" data-filter="${f.id}">${f.label}</button>`
+            )
+            .join('')}
+        </div>
       </div>
 
       ${
         loading
-          ? `<div class="card empty-state">Memuat daftar pesanan...</div>`
+          ? skeletonCardsHtml(3)
           : orders.length === 0
             ? `<div class="card empty-state">Tidak ada pesanan pada filter ini.</div>`
             : orders
@@ -220,9 +243,7 @@ export function renderStaffOrders(
       }
     `;
 
-    container.querySelector('#ord-new-btn')?.addEventListener('click', () => {
-      openOrderEditorSheet(catalog, 'manual', null, () => void loadOrders());
-    });
+    container.querySelector('#ord-help-btn')?.addEventListener('click', () => openChatbotDrawer(user.role));
 
     const searchInput = container.querySelector<HTMLInputElement>('#ord-search');
     searchInput?.addEventListener('keydown', (e) => {
@@ -333,5 +354,6 @@ export function renderStaffOrders(
   };
 
   render();
+  attachPullToRefresh(() => loadOrders());
   void loadOrders();
 }

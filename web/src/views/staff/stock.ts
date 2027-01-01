@@ -1,6 +1,8 @@
 import type { PublicCatalogResponse } from '../../lib/types.ts';
 import { apiFetch } from '../../lib/api.ts';
 import { esc } from '../../lib/format.ts';
+import { attachPullToRefresh, skeletonCardsHtml } from '../../lib/gestures.ts';
+import { openChatbotDrawer } from '../../components/chatbot-fab.ts';
 import { showToast } from '../../components/toast.ts';
 
 export function renderKasirStock(
@@ -17,14 +19,19 @@ export function renderKasirStock(
 
   const render = (): void => {
     if (!catalog) {
-      container.innerHTML = `<div class="card empty-state">Memuat stok...</div>`;
+      container.innerHTML = skeletonCardsHtml(4);
       return;
     }
 
     container.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h1 class="hero-headline" style="font-size:24px;margin:0;">Stok Ready</h1>
-        <button type="button" class="btn-sm" id="ks-logout">Keluar</button>
+      <div class="sticky-top">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h1 class="hero-headline" style="font-size:22px;margin:0;">Stok Ready</h1>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="icon-btn" style="width:36px;height:36px;font-weight:800;color:var(--brand-maroon);" id="ks-help-btn" aria-label="Bantuan">?</button>
+            <button type="button" class="btn-sm" id="ks-logout">Keluar</button>
+          </div>
+        </div>
       </div>
 
       <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
@@ -56,6 +63,7 @@ export function renderKasirStock(
       </div>
     `;
 
+    container.querySelector('#ks-help-btn')?.addEventListener('click', () => openChatbotDrawer('kasir'));
     container.querySelector('#ks-logout')?.addEventListener('click', onLogout);
     container.querySelector('#ks-ready-open')?.addEventListener('click', async () => {
       if (!catalog) return;
@@ -83,5 +91,6 @@ export function renderKasirStock(
   };
 
   render();
+  attachPullToRefresh(() => load());
   void load();
 }

@@ -1,6 +1,8 @@
 import type { AuthUser, PublicCatalogResponse } from '../../lib/types.ts';
 import { apiFetch } from '../../lib/api.ts';
 import { esc, formatRupiah } from '../../lib/format.ts';
+import { attachPullToRefresh, skeletonCardsHtml } from '../../lib/gestures.ts';
+import { openChatbotDrawer } from '../../components/chatbot-fab.ts';
 import { openOrderEditorSheet } from '../../components/order-editor-sheet.ts';
 import { navigate } from '../../router.ts';
 
@@ -60,17 +62,32 @@ export function renderStaffToday(
           .join(' ')
       : '';
 
+    document.querySelector('.fab-primary')?.remove();
+    const fab = document.createElement('button');
+    fab.type = 'button';
+    fab.className = 'fab-primary';
+    fab.textContent = '+ Scan WA';
+    fab.addEventListener('click', () => {
+      openOrderEditorSheet(catalog, 'scan', null, () => void loadData());
+    });
+    document.body.appendChild(fab);
+
     container.innerHTML = `
-      <header class="topbar">
-        <div class="brand-lockup">
-          <div class="brand-badge"><img src="/logo-ichip.jpg" alt="ichip" /></div>
-          <div>
-            <div class="brand-title">ichip · ${user.role === 'admin' ? 'Admin' : 'Kasir'}</div>
-            <div class="brand-sub">Halo, ${esc(user.display_name)}</div>
+      <div class="sticky-top">
+        <header class="topbar" style="margin-bottom:0;">
+          <div class="brand-lockup">
+            <div class="brand-badge"><img src="/logo-ichip.jpg" alt="ichip" /></div>
+            <div>
+              <div class="brand-title">ichip · ${user.role === 'admin' ? 'Admin' : 'Kasir'}</div>
+              <div class="brand-sub">Halo, ${esc(user.display_name)}</div>
+            </div>
           </div>
-        </div>
-        <button type="button" class="btn-sm" id="open-client-btn">Lihat Web</button>
-      </header>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="icon-btn" style="width:36px;height:36px;font-weight:800;color:var(--brand-maroon);" id="open-help-btn" aria-label="Bantuan">?</button>
+            <button type="button" class="btn-sm" id="open-client-btn">Web</button>
+          </div>
+        </header>
+      </div>
 
       <div class="action-pair">
         <button type="button" class="btn-primary" id="btn-scan-wa">Scan Chat WA</button>
@@ -80,15 +97,19 @@ export function renderStaffToday(
       ${
         user.role === 'admin' && report
           ? `
-        <div class="kpi-grid">
+        <div class="kpi-snap-row">
           <div class="kpi-card">
             <div class="kpi-label">Omzet Hari Ini</div>
             <div class="kpi-val price-text">${formatRupiah(report.summary.omzet_makanan)}</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Belum Lunas (Piutang)</div>
+            <div class="kpi-label">Belum Lunas</div>
             <div class="kpi-val mono" style="color:var(--brand-maroon);">${formatRupiah(report.piutang.total)}</div>
             <div style="font-size:11px;color:var(--ink-secondary);">Ready: ${report.piutang.ready_count} · PO: ${report.piutang.po_count}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Laba Hari Ini</div>
+            <div class="kpi-val price-text">${formatRupiah(report.summary.laba_bersih)}</div>
           </div>
         </div>
         ${
@@ -132,7 +153,7 @@ export function renderStaffToday(
 
         ${
           !rekap
-            ? `<div style="font-size:13px;color:var(--ink-secondary);">Memuat rekap...</div>`
+            ? skeletonCardsHtml(2)
             : rekap.items.length === 0
               ? `<div style="font-size:13px;color:var(--ink-secondary);padding:8px 0;">Belum ada antrean masak untuk sesi ini.</div>`
               : `
@@ -183,6 +204,7 @@ export function renderStaffToday(
       }
     `;
 
+    container.querySelector('#open-help-btn')?.addEventListener('click', () => openChatbotDrawer(user.role));
     container.querySelector('#open-client-btn')?.addEventListener('click', () => navigate('/'));
     container.querySelector('#go-review-tickets')?.addEventListener('click', () => navigate('/admin/uang'));
     container.querySelector('#btn-scan-wa')?.addEventListener('click', () => {
@@ -206,5 +228,6 @@ export function renderStaffToday(
   };
 
   render();
+  attachPullToRefresh(() => loadData());
   void loadData();
 }

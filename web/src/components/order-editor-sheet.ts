@@ -2,6 +2,8 @@ import type { PublicCatalogResponse } from '../lib/types.ts';
 import { apiFetch } from '../lib/api.ts';
 import { esc, formatRupiah } from '../lib/format.ts';
 import { compressImageToWebp } from '../lib/image-webp.ts';
+import { attachSheetDrag } from '../lib/gestures.ts';
+import { runMorphButton } from '../lib/morph-button.ts';
 import { showToast } from './toast.ts';
 
 export interface EditableOrderItem {
@@ -73,14 +75,16 @@ export function openOrderEditorSheet(
 
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.remove();
-  });
 
   const panel = document.createElement('div');
   panel.className = 'sheet-panel';
   panel.style.maxWidth = '560px';
   backdrop.appendChild(panel);
+
+  const closeSheet = attachSheetDrag(backdrop, panel);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeSheet();
+  });
 
   const calcEstimatedTotal = (): number => {
     let food = 0;
@@ -308,14 +312,14 @@ export function openOrderEditorSheet(
             : ''
         }
 
-        <button type="submit" class="btn-primary" ${saving ? 'disabled' : ''}>
-          <span>${saving ? 'Menyimpan...' : mode === 'edit' ? 'Simpan Perubahan' : 'Simpan Order'}</span>
+        <button type="submit" class="btn-primary" id="ed-submit-btn" ${saving ? 'disabled' : ''}>
+          <span>${mode === 'edit' ? 'Simpan Perubahan' : 'Simpan Order'}</span>
           <span class="mono">${formatRupiah(calcEstimatedTotal())}</span>
         </button>
       </form>
     `;
 
-    panel.querySelector('#close-sheet-btn')?.addEventListener('click', () => backdrop.remove());
+    panel.querySelector('#close-sheet-btn')?.addEventListener('click', () => closeSheet());
     panel.querySelector('#tab-scan-img')?.addEventListener('click', () => {
       scanMode = 'image';
       render();
@@ -462,53 +466,57 @@ export function openOrderEditorSheet(
     panel.querySelector<HTMLFormElement>('#order-editor-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (saving) return;
+      const btn = panel.querySelector<HTMLButtonElement>('#ed-submit-btn');
+      if (!btn) return;
       syncForm();
       saving = true;
-      render();
       try {
-        if (mode === 'edit' && state.id) {
-          await apiFetch(`/api/staff/orders/${state.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({
-              order_type: state.order_type,
-              batch_id: state.order_type === 'po' ? state.batch_id : null,
-              customer_name: state.customer_name,
-              customer_wa: state.customer_wa,
-              delivery_type: state.delivery_type,
-              delivery_address: state.delivery_address,
-              delivery_fee: state.delivery_fee,
-              notes: state.notes,
-              items: state.items,
-            }),
-          });
-          showToast('Pesanan berhasil diperbarui');
-        } else {
-          await apiFetch('/api/staff/orders', {
-            method: 'POST',
-            body: JSON.stringify({
-              source: state.source,
-              order_type: state.order_type,
-              batch_id: state.order_type === 'po' ? state.batch_id : null,
-              customer_name: state.customer_name,
-              customer_wa: state.customer_wa,
-              delivery_type: state.delivery_type,
-              delivery_address: state.delivery_address,
-              delivery_fee: state.delivery_fee,
-              notes: state.notes,
-              initial_payment_amount: initPayment,
-              payment_method: initPayment > 0 ? payMethod : null,
-              items: state.items,
-            }),
-          });
-          showToast('Order baru tersimpan!');
-        }
-        backdrop.remove();
+        await runMorphButton(
+          btn,
+          async () => {
+            if (mode === 'edit' && state.id) {
+              await apiFetch(`/api/staff/orders/${state.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  order_type: state.order_type,
+                  batch_id: state.order_type === 'po' ? state.batch_id : null,
+                  customer_name: state.customer_name,
+                  customer_wa: state.customer_wa,
+                  delivery_type: state.delivery_type,
+                  delivery_address: state.delivery_address,
+                  delivery_fee: state.delivery_fee,
+                  notes: state.notes,
+                  items: state.items,
+                }),
+              });
+            } else {
+              await apiFetch('/api/staff/orders', {
+                method: 'POST',
+                body: JSON.stringify({
+                  source: state.source,
+                  order_type: state.order_type,
+                  batch_id: state.order_type === 'po' ? state.batch_id : null,
+                  customer_name: state.customer_name,
+                  customer_wa: state.customer_wa,
+                  delivery_type: state.delivery_type,
+                  delivery_address: state.delivery_address,
+                  delivery_fee: state.delivery_fee,
+                  notes: state.notes,
+                  initial_payment_amount: initPayment,
+                  payment_method: initPayment > 0 ? payMethod : null,
+                  items: state.items,
+                }),
+              });
+            }
+          },
+          mode === 'edit' ? 'Perubahan Tersimpan!' : 'Order Tersimpan!'
+        );
+        saving = false;
+        closeSheet();
         onSaved();
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal menyimpan order');
-      } finally {
         saving = false;
-        render();
+        showToast(err instanceof Error ? err.message : 'Gagal menyimpan order');
       }
     });
   };

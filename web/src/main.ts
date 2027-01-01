@@ -4,6 +4,7 @@ import './styles/app.css';
 import type { AuthUser, PublicCatalogResponse } from './lib/types.ts';
 import { apiFetch, ApiError } from './lib/api.ts';
 import { loadCart } from './lib/cart.ts';
+import { attachPullToRefresh, skeletonCardsHtml } from './lib/gestures.ts';
 import { currentPath, navigate, onRouteChange } from './router.ts';
 import { publicNavTabs, renderBottomNav, staffNavTabs } from './components/bottom-nav.ts';
 import { mountChatbotFab } from './components/chatbot-fab.ts';
@@ -66,6 +67,8 @@ function clearFloatingChrome(): void {
   document.querySelector('.bottom-nav-wrap')?.remove();
   document.querySelector('.chat-fab')?.remove();
   document.querySelector('.chat-drawer')?.remove();
+  document.querySelector('.floating-cart-bar')?.remove();
+  document.querySelector('.fab-primary')?.remove();
 }
 
 async function handleLogout(): Promise<void> {
@@ -128,7 +131,7 @@ async function renderApp(): Promise<void> {
   }
 
   // Public Client Portal
-  appRoot.innerHTML = `<main class="app-shell" id="view-root"><div class="card empty-state">Memuat menu ichip...</div></main>`;
+  appRoot.innerHTML = `<main class="app-shell" id="view-root">${skeletonCardsHtml(4)}</main>`;
   const viewRoot = document.getElementById('view-root')!;
 
   const mountPublicNav = (): void => {
@@ -151,6 +154,10 @@ async function renderApp(): Promise<void> {
       renderPublicCart(viewRoot, catalog, mountPublicNav);
     } else {
       renderPublicHome(viewRoot, catalog, mountPublicNav);
+      attachPullToRefresh(async () => {
+        cachedCatalog = null;
+        await renderApp();
+      });
     }
     mountPublicNav();
   } catch (err) {

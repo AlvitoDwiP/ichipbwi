@@ -1,5 +1,6 @@
 import type { AuthUser } from '../../lib/types.ts';
 import { apiFetch } from '../../lib/api.ts';
+import { runMorphButton } from '../../lib/morph-button.ts';
 import { showToast } from '../../components/toast.ts';
 import { navigate } from '../../router.ts';
 
@@ -41,8 +42,8 @@ export function renderStaffLogin(
               <label for="auth-pass">Password</label>
               <input class="input" id="auth-pass" type="password" required minlength="6" autocomplete="current-password" placeholder="Minimal 6 karakter" />
             </div>
-            <button type="submit" class="btn-primary" ${busy ? 'disabled' : ''}>
-              ${busy ? 'Memproses...' : needsBootstrap ? 'Buat Akun Owner & Masuk' : 'Masuk'}
+            <button type="submit" class="btn-primary" id="auth-submit-btn" ${busy ? 'disabled' : ''}>
+              ${needsBootstrap ? 'Buat Akun Owner & Masuk' : 'Masuk'}
             </button>
           </form>
 
@@ -57,30 +58,36 @@ export function renderStaffLogin(
     container.querySelector<HTMLFormElement>('#auth-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (busy) return;
+      const btn = container.querySelector<HTMLButtonElement>('#auth-submit-btn');
+      if (!btn) return;
       const username = (container.querySelector<HTMLInputElement>('#auth-user')?.value || '').trim();
       const display_name = (container.querySelector<HTMLInputElement>('#auth-display')?.value || '').trim();
       const password = container.querySelector<HTMLInputElement>('#auth-pass')?.value || '';
 
       busy = true;
-      render();
       try {
-        if (needsBootstrap) {
-          await apiFetch('/api/auth/bootstrap', {
-            method: 'POST',
-            body: JSON.stringify({ username, display_name, password }),
-          });
-        }
-        const res = await apiFetch<{ user: AuthUser }>('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ username, password }),
-        });
+        const res = await runMorphButton(
+          btn,
+          async () => {
+            if (needsBootstrap) {
+              await apiFetch('/api/auth/bootstrap', {
+                method: 'POST',
+                body: JSON.stringify({ username, display_name, password }),
+              });
+            }
+            return apiFetch<{ user: AuthUser }>('/api/auth/login', {
+              method: 'POST',
+              body: JSON.stringify({ username, password }),
+            });
+          },
+          'Berhasil Masuk!'
+        );
+        busy = false;
         showToast(`Halo, ${res.user.display_name}!`);
         onSuccess(res.user);
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Login gagal');
-      } finally {
         busy = false;
-        render();
+        showToast(err instanceof Error ? err.message : 'Login gagal');
       }
     });
   };

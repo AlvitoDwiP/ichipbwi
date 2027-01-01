@@ -9,6 +9,8 @@ import {
   updateCartQty,
 } from '../../lib/cart.ts';
 import { esc, formatRupiah } from '../../lib/format.ts';
+import { attachSwipeToDismiss } from '../../lib/gestures.ts';
+import { runMorphButton } from '../../lib/morph-button.ts';
 import { buildPublicBookingWaUrl } from '../../lib/wa-templates.ts';
 import { showToast } from '../../components/toast.ts';
 import { navigate } from '../../router.ts';
@@ -74,7 +76,10 @@ export function renderPublicCart(
       (orderType === 'ready' && catalog.ready_open) || (orderType === 'po' && hasOpenPo && selectedBatchId !== null);
 
     container.innerHTML = `
-      <h1 class="hero-headline" style="font-size:26px;">Keranjang</h1>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
+        <h1 class="hero-headline" style="font-size:26px;margin:0;">Keranjang</h1>
+        <span style="font-size:11px;color:var(--ink-secondary);">Geser kiri item untuk hapus</span>
+      </div>
 
       <div style="margin-bottom:14px;">
         ${cart
@@ -84,19 +89,22 @@ export function renderPublicCart(
               .map((a) => `${a.name} x${a.qty}${a.note ? ` ("${a.note}")` : ''}`)
               .join(', ');
             return `
-              <div class="menu-row-card">
-                <div class="menu-row-info">
-                  <div class="menu-row-title">${esc(item.menu_name)} <span style="font-weight:500;color:var(--ink-secondary);">(${esc(item.variant_label)})</span></div>
-                  <div class="menu-row-desc">
-                    ${item.sauce_choice ? `Saos: ${esc(item.sauce_choice)}` : ''}
-                    ${addonsTxt ? `${item.sauce_choice ? ' · ' : ''}${esc(addonsTxt)}` : ''}
+              <div class="swipe-row" data-swipe-key="${esc(item.key)}">
+                <div class="swipe-bg">Hapus</div>
+                <div class="menu-row-card swipe-front">
+                  <div class="menu-row-info">
+                    <div class="menu-row-title">${esc(item.menu_name)} <span style="font-weight:500;color:var(--ink-secondary);">(${esc(item.variant_label)})</span></div>
+                    <div class="menu-row-desc">
+                      ${item.sauce_choice ? `Saos: ${esc(item.sauce_choice)}` : ''}
+                      ${addonsTxt ? `${item.sauce_choice ? ' · ' : ''}${esc(addonsTxt)}` : ''}
+                    </div>
+                    <div class="price-text">${formatRupiah(sub)}</div>
                   </div>
-                  <div class="price-text">${formatRupiah(sub)}</div>
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <button type="button" class="icon-btn" style="width:34px;height:34px;" data-dec="${esc(item.key)}">−</button>
-                  <span class="mono" style="min-width:20px;text-align:center;font-weight:700;">${item.qty}</span>
-                  <button type="button" class="icon-btn" style="width:34px;height:34px;" data-inc="${esc(item.key)}">+</button>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <button type="button" class="icon-btn" style="width:34px;height:34px;" data-dec="${esc(item.key)}">−</button>
+                    <span class="mono" style="min-width:20px;text-align:center;font-weight:700;">${item.qty}</span>
+                    <button type="button" class="icon-btn" style="width:34px;height:34px;" data-inc="${esc(item.key)}">+</button>
+                  </div>
                 </div>
               </div>
             `;
@@ -174,6 +182,19 @@ export function renderPublicCart(
       </form>
     `;
 
+    container.querySelectorAll<HTMLElement>('.swipe-row').forEach((row) => {
+      const front = row.querySelector<HTMLElement>('.swipe-front');
+      const key = row.dataset.swipeKey;
+      if (front && key) {
+        attachSwipeToDismiss(row, front, () => {
+          updateCartQty(key, -9999);
+          showToast('Item dihapus dari keranjang');
+          onCartUpdated();
+          render();
+        });
+      }
+    });
+
     container.querySelectorAll<HTMLButtonElement>('[data-dec]').forEach((b) => {
       b.addEventListener('click', () => {
         updateCartQty(b.dataset.dec!, -1);
@@ -219,37 +240,40 @@ export function renderPublicCart(
     container.querySelector<HTMLFormElement>('#checkout-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (isSubmitting) return;
+      const btn = container.querySelector<HTMLButtonElement>('#submit-order-btn');
+      if (!btn) return;
       syncInputs();
       isSubmitting = true;
-      render();
 
       try {
         const currentCart = loadCart();
-        const res = await apiFetch<{ code: string; total_amount: number; tracking_url: string }>(
-          '/api/public/orders',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              order_type: orderType,
-              batch_id: orderType === 'po' ? selectedBatchId : null,
-              customer_name: customerName,
-              customer_wa: customerWa,
-              delivery_type: deliveryType,
-              delivery_address: deliveryAddress,
-              notes,
-              items: currentCart.map((i) => ({
-                menu_id: i.menu_id,
-                variant_id: i.variant_id,
-                qty: i.qty,
-                sauce_choice: i.sauce_choice,
-                addons: i.addons.map((a) => ({
-                  addon_id: a.addon_id,
-                  qty: a.qty,
-                  note: a.note,
+        const res = await runMorphButton(
+          btn,
+          () =>
+            apiFetch<{ code: string; total_amount: number; tracking_url: string }>('/api/public/orders', {
+              method: 'POST',
+              body: JSON.stringify({
+                order_type: orderType,
+                batch_id: orderType === 'po' ? selectedBatchId : null,
+                customer_name: customerName,
+                customer_wa: customerWa,
+                delivery_type: deliveryType,
+                delivery_address: deliveryAddress,
+                notes,
+                items: currentCart.map((i) => ({
+                  menu_id: i.menu_id,
+                  variant_id: i.variant_id,
+                  qty: i.qty,
+                  sauce_choice: i.sauce_choice,
+                  addons: i.addons.map((a) => ({
+                    addon_id: a.addon_id,
+                    qty: a.qty,
+                    note: a.note,
+                  })),
                 })),
-              })),
+              }),
             }),
-          }
+          'Pesanan Terkirim!'
         );
 
         const batchName = catalog.open_batches.find((b) => b.id === selectedBatchId)?.name;
@@ -280,11 +304,11 @@ export function renderPublicCart(
         clearCart();
         onCartUpdated();
         submittedResult = { code: res.code, waUrl, total: res.total_amount };
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal membuat pesanan');
-      } finally {
         isSubmitting = false;
         render();
+      } catch (err) {
+        isSubmitting = false;
+        showToast(err instanceof Error ? err.message : 'Gagal membuat pesanan');
       }
     });
   };

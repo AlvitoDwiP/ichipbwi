@@ -1,9 +1,11 @@
 import { apiFetch } from '../lib/api.ts';
 import { esc } from '../lib/format.ts';
 
-export function mountChatbotFab(role: 'admin' | 'kasir'): void {
-  document.querySelector('.chat-fab')?.remove();
-  document.querySelector('.chat-drawer')?.remove();
+export function openChatbotDrawer(role: 'admin' | 'kasir'): void {
+  if (document.querySelector('.chat-drawer')) {
+    document.querySelector('.chat-drawer')?.remove();
+    return;
+  }
 
   const quickQuestions =
     role === 'admin'
@@ -20,18 +22,10 @@ export function mountChatbotFab(role: 'admin' | 'kasir'): void {
     },
   ];
 
-  let open = false;
   let sending = false;
-
-  const fab = document.createElement('button');
-  fab.type = 'button';
-  fab.className = 'chat-fab';
-  fab.setAttribute('aria-label', 'Bantuan & Panduan Aplikasi');
-  fab.textContent = '?';
 
   const renderDrawer = (): void => {
     document.querySelector('.chat-drawer')?.remove();
-    if (!open) return;
 
     const drawer = document.createElement('section');
     drawer.className = 'chat-drawer';
@@ -44,9 +38,7 @@ export function mountChatbotFab(role: 'admin' | 'kasir'): void {
         <button type="button" id="close-chat-btn" style="background:transparent;border:none;color:#fff;font-size:20px;cursor:pointer;">×</button>
       </div>
       <div class="chat-messages" id="chat-msg-list">
-        ${history
-          .map((m) => `<div class="chat-bubble ${m.from}">${esc(m.text)}</div>`)
-          .join('')}
+        ${history.map((m) => `<div class="chat-bubble ${m.from}">${esc(m.text)}</div>`).join('')}
       </div>
       <div style="padding:8px 12px 4px;display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--border-subtle);">
         ${quickQuestions
@@ -84,15 +76,10 @@ export function mountChatbotFab(role: 'admin' | 'kasir'): void {
       }
     };
 
-    drawer.querySelector('#close-chat-btn')?.addEventListener('click', () => {
-      open = false;
-      renderDrawer();
-    });
-
+    drawer.querySelector('#close-chat-btn')?.addEventListener('click', () => drawer.remove());
     drawer.querySelectorAll<HTMLButtonElement>('[data-quick-q]').forEach((btn) => {
       btn.addEventListener('click', () => void ask(btn.dataset.quickQ || ''));
     });
-
     drawer.querySelector<HTMLFormElement>('#chat-help-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const inp = drawer.querySelector<HTMLInputElement>('#chat-help-input');
@@ -104,10 +91,11 @@ export function mountChatbotFab(role: 'admin' | 'kasir'): void {
     if (list) list.scrollTop = list.scrollHeight;
   };
 
-  fab.addEventListener('click', () => {
-    open = !open;
-    renderDrawer();
-  });
+  renderDrawer();
+}
 
-  document.body.appendChild(fab);
+export function mountChatbotFab(role: 'admin' | 'kasir'): void {
+  // Chatbot trigger is now cleanly placed in the Sticky Header ([?] button) to keep bottom-right clear for primary FAB.
+  // Keep global helper ready if triggered externally.
+  (window as unknown as { __ichipOpenHelp?: () => void }).__ichipOpenHelp = () => openChatbotDrawer(role);
 }

@@ -1,5 +1,6 @@
 import type { CartAddon, CartItem, CatalogAddon, CatalogMenu } from '../lib/types.ts';
 import { esc, formatRupiah } from '../lib/format.ts';
+import { attachSheetDrag } from '../lib/gestures.ts';
 
 export function openMenuSheet(
   menu: CatalogMenu,
@@ -20,13 +21,15 @@ export function openMenuSheet(
 
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.remove();
-  });
 
   const panel = document.createElement('div');
   panel.className = 'sheet-panel';
   backdrop.appendChild(panel);
+
+  const closeSheet = attachSheetDrag(backdrop, panel);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeSheet();
+  });
 
   const calcTotal = (): number => {
     let addonSum = 0;
@@ -225,7 +228,7 @@ export function openMenuSheet(
         sauce_choice: selectedSauce,
         addons,
       });
-      backdrop.remove();
+      closeSheet();
     });
   };
 

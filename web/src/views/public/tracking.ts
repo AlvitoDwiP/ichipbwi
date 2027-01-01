@@ -2,6 +2,8 @@ import type { PublicTrackingResponse } from '../../lib/types.ts';
 import { apiFetch } from '../../lib/api.ts';
 import { loadLastOrderCode, saveLastOrderCode } from '../../lib/cart.ts';
 import { esc, formatRupiah, paymentLabel, statusLabel } from '../../lib/format.ts';
+import { attachPullToRefresh, skeletonCardsHtml } from '../../lib/gestures.ts';
+import { runMorphButton } from '../../lib/morph-button.ts';
 import { showToast } from '../../components/toast.ts';
 import { navigate } from '../../router.ts';
 
@@ -73,6 +75,7 @@ export function renderPublicTracking(container: HTMLElement): void {
         </button>
       </form>
 
+      ${loading ? skeletonCardsHtml(2) : ''}
       ${errorMsg ? `<div class="card" style="color:var(--brand-maroon);font-weight:600;">${esc(errorMsg)}</div>` : ''}
 
       ${
@@ -165,8 +168,8 @@ export function renderPublicTracking(container: HTMLElement): void {
                 `;
               })
               .join('')}
-            <button type="submit" class="btn-primary" ${submittingRating ? 'disabled' : ''}>
-              ${submittingRating ? 'Mengirim Rating...' : 'Kirim Rating'}
+            <button type="submit" class="btn-primary" id="rating-submit-btn" ${submittingRating ? 'disabled' : ''}>
+              Kirim Rating
             </button>
           </form>`
             : tracking.status === 'selesai'
@@ -205,26 +208,31 @@ export function renderPublicTracking(container: HTMLElement): void {
     container.querySelector<HTMLFormElement>('#rating-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!tracking || submittingRating) return;
+      const btn = container.querySelector<HTMLButtonElement>('#rating-submit-btn');
+      if (!btn) return;
       submittingRating = true;
-      render();
       try {
-        await apiFetch(`/api/public/tracking/${encodeURIComponent(tracking.code)}/ratings`, {
-          method: 'POST',
-          body: JSON.stringify({
-            ratings: unratedMenus.map(([mid]) => ({
-              menu_id: mid,
-              stars: ratingStars.get(mid) || 5,
-              comment: ratingComments.get(mid) || '',
-            })),
-          }),
-        });
+        await runMorphButton(
+          btn,
+          () =>
+            apiFetch(`/api/public/tracking/${encodeURIComponent(tracking!.code)}/ratings`, {
+              method: 'POST',
+              body: JSON.stringify({
+                ratings: unratedMenus.map(([mid]) => ({
+                  menu_id: mid,
+                  stars: ratingStars.get(mid) || 5,
+                  comment: ratingComments.get(mid) || '',
+                })),
+              }),
+            }),
+          'Rating Terkirim!'
+        );
         showToast('Rating terkirim, terima kasih!');
+        submittingRating = false;
         await fetchTracking(tracking.code);
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal mengirim rating');
-      } finally {
         submittingRating = false;
-        render();
+        showToast(err instanceof Error ? err.message : 'Gagal mengirim rating');
       }
     });
 
@@ -232,6 +240,9 @@ export function renderPublicTracking(container: HTMLElement): void {
   };
 
   render();
+  attachPullToRefresh(async () => {
+    if (codeInput) await fetchTracking(codeInput);
+  });
   if (codeInput) {
     void fetchTracking(codeInput);
   }

@@ -1,6 +1,9 @@
 import { apiFetch } from '../../lib/api.ts';
 import { exportFinanceToExcel } from '../../lib/export-report.ts';
 import { esc, formatRupiah } from '../../lib/format.ts';
+import { attachPullToRefresh, attachSheetDrag, skeletonCardsHtml } from '../../lib/gestures.ts';
+import { runMorphButton } from '../../lib/morph-button.ts';
+import { openChatbotDrawer } from '../../components/chatbot-fab.ts';
 import { showToast } from '../../components/toast.ts';
 
 interface ExpenseItem {
@@ -52,13 +55,88 @@ export function renderAdminFinance(container: HTMLElement): void {
     }
   };
 
+  const openExpenseSheet = (): void => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'sheet-backdrop';
+    backdrop.innerHTML = `
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <h3 style="margin:0 0 12px;font-size:18px;font-weight:800;">Catat Pengeluaran Langsung</h3>
+        <form id="admin-exp-sheet-form">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="field">
+              <label>Nominal (Rp)</label>
+              <input class="input mono" id="exp-amt" type="number" min="1" required placeholder="50000" />
+            </div>
+            <div class="field">
+              <label>Kategori</label>
+              <select class="select" id="exp-cat">
+                <option value="Bahan">Bahan Baku</option>
+                <option value="Kemasan">Kemasan / Box</option>
+                <option value="Gas">Gas / Listrik</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label>Keterangan</label>
+            <input class="input" id="exp-desc" required placeholder="Misal: Beli ayam giling 2kg" />
+          </div>
+          <button type="submit" class="btn-primary" id="exp-submit-btn">Simpan Pengeluaran</button>
+        </form>
+      </div>
+    `;
+    const panel = backdrop.querySelector<HTMLElement>('.sheet-panel')!;
+    const closeSheet = attachSheetDrag(backdrop, panel);
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeSheet();
+    });
+    backdrop.querySelector<HTMLFormElement>('#admin-exp-sheet-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = backdrop.querySelector<HTMLButtonElement>('#exp-submit-btn');
+      if (!btn) return;
+      const amount = Number(backdrop.querySelector<HTMLInputElement>('#exp-amt')?.value || 0);
+      const category = backdrop.querySelector<HTMLSelectElement>('#exp-cat')?.value || 'Bahan';
+      const description = backdrop.querySelector<HTMLInputElement>('#exp-desc')?.value || '';
+      try {
+        await runMorphButton(
+          btn,
+          () =>
+            apiFetch('/api/staff/expenses', {
+              method: 'POST',
+              body: JSON.stringify({ amount, category, description }),
+            }),
+          'Pengeluaran Tercatat!'
+        );
+        closeSheet();
+        void load();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Gagal catat pengeluaran');
+      }
+    });
+    document.body.appendChild(backdrop);
+  };
+
   const render = (): void => {
     const pendingTickets = expenses.filter((e) => e.status === 'pending');
 
+    document.querySelector('.fab-primary')?.remove();
+    const fab = document.createElement('button');
+    fab.type = 'button';
+    fab.className = 'fab-primary';
+    fab.textContent = '+ Belanja';
+    fab.addEventListener('click', openExpenseSheet);
+    document.body.appendChild(fab);
+
     container.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h1 class="hero-headline" style="font-size:24px;margin:0;">Keuangan</h1>
-        <button type="button" class="btn-sm btn-sm-green" id="btn-export-xlsx" ${!report ? 'disabled' : ''}>Ekspor Excel</button>
+      <div class="sticky-top">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h1 class="hero-headline" style="font-size:22px;margin:0;">Keuangan</h1>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="btn-sm btn-sm-green" id="btn-export-xlsx" ${!report ? 'disabled' : ''}>Excel</button>
+            <button type="button" class="icon-btn" style="width:36px;height:36px;font-weight:800;color:var(--brand-maroon);" id="fin-help-btn" aria-label="Bantuan">?</button>
+          </div>
+        </div>
       </div>
 
       <form class="card" id="period-form" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-bottom:12px;">
@@ -75,20 +153,20 @@ export function renderAdminFinance(container: HTMLElement): void {
 
       ${
         loading || !report
-          ? `<div class="card empty-state">Menghitung laporan keuangan...</div>`
+          ? skeletonCardsHtml(3)
           : `
-        <div class="kpi-grid">
+        <div class="kpi-snap-row">
           <div class="kpi-card">
             <div class="kpi-label">Omzet Makanan</div>
             <div class="kpi-val price-text">${formatRupiah(report.summary.omzet_makanan)}</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Pengeluaran Disetujui</div>
-            <div class="kpi-val mono" style="color:var(--brand-maroon);">${formatRupiah(report.summary.pengeluaran_approved)}</div>
-          </div>
-          <div class="kpi-card">
             <div class="kpi-label">Laba Bersih</div>
             <div class="kpi-val price-text">${formatRupiah(report.summary.laba_bersih)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pengeluaran</div>
+            <div class="kpi-val mono" style="color:var(--brand-maroon);">${formatRupiah(report.summary.pengeluaran_approved)}</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Ongkir (Terpisah)</div>
@@ -135,51 +213,32 @@ export function renderAdminFinance(container: HTMLElement): void {
           : ''
       }
 
-      <form class="card" id="admin-exp-form" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">+ Catat Pengeluaran Langsung</h3>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <div class="field">
-            <label>Nominal (Rp)</label>
-            <input class="input mono" id="exp-amt" type="number" min="1" required placeholder="50000" />
-          </div>
-          <div class="field">
-            <label>Kategori</label>
-            <select class="select" id="exp-cat">
-              <option value="Bahan">Bahan Baku</option>
-              <option value="Kemasan">Kemasan / Box</option>
-              <option value="Gas">Gas / Listrik</option>
-              <option value="Lainnya">Lainnya</option>
-            </select>
-          </div>
-        </div>
-        <div class="field">
-          <label>Keterangan</label>
-          <input class="input" id="exp-desc" required placeholder="Misal: Beli ayam giling 2kg" />
-        </div>
-        <button type="submit" class="btn-primary">Simpan Pengeluaran</button>
-      </form>
-
       <div class="card">
         <h3 style="margin:0 0 10px;font-size:15px;font-weight:800;">Riwayat Pengeluaran Terbaru</h3>
-        ${expenses
-          .slice(0, 15)
-          .map(
-            (e) => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:13px;">
-            <div>
-              <strong>${esc(e.description)}</strong>
-              <div style="font-size:11px;color:var(--ink-secondary);">${esc(e.expense_date)} · ${esc(e.category)} · ${esc(e.submitted_by_name || '-')}</div>
-            </div>
-            <div style="text-align:right;">
-              <div class="mono" style="font-weight:700;">${formatRupiah(e.amount)}</div>
-              <span class="tag ${e.status === 'approved' ? 'tag-green' : e.status === 'pending' ? 'tag-baru' : 'tag-dibatalkan'}">${esc(e.status)}</span>
-            </div>
-          </div>`
-          )
-          .join('')}
+        ${
+          expenses.length === 0
+            ? `<div style="font-size:13px;color:var(--ink-secondary);">Belum ada pengeluaran tercatat. Tap tombol <strong>+ Belanja</strong> di kanan bawah.</div>`
+            : expenses
+                .slice(0, 15)
+                .map(
+                  (e) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:13px;">
+                  <div>
+                    <strong>${esc(e.description)}</strong>
+                    <div style="font-size:11px;color:var(--ink-secondary);">${esc(e.expense_date)} · ${esc(e.category)} · ${esc(e.submitted_by_name || '-')}</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div class="mono" style="font-weight:700;">${formatRupiah(e.amount)}</div>
+                    <span class="tag ${e.status === 'approved' ? 'tag-green' : e.status === 'pending' ? 'tag-baru' : 'tag-dibatalkan'}">${esc(e.status)}</span>
+                  </div>
+                </div>`
+                )
+                .join('')
+        }
       </div>
     `;
 
+    container.querySelector('#fin-help-btn')?.addEventListener('click', () => openChatbotDrawer('admin'));
     container.querySelector<HTMLFormElement>('#period-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       dateFrom = container.querySelector<HTMLInputElement>('#dt-from')?.value || dateFrom;
@@ -194,29 +253,9 @@ export function renderAdminFinance(container: HTMLElement): void {
         summary: report.summary,
         piutang: report.piutang,
         bestSellers: report.best_sellers,
-        expenses: expenses.map((e) => ({
-          ...e,
-          submitted_by_name: e.submitted_by_name || '-',
-        })),
+        expenses: expenses.map((e) => ({ ...e, submitted_by_name: e.submitted_by_name || '-' })),
       });
       showToast('File Excel laporan diunduh');
-    });
-
-    container.querySelector<HTMLFormElement>('#admin-exp-form')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const amount = Number(container.querySelector<HTMLInputElement>('#exp-amt')?.value || 0);
-      const category = container.querySelector<HTMLSelectElement>('#exp-cat')?.value || 'Bahan';
-      const description = container.querySelector<HTMLInputElement>('#exp-desc')?.value || '';
-      try {
-        await apiFetch('/api/staff/expenses', {
-          method: 'POST',
-          body: JSON.stringify({ amount, category, description }),
-        });
-        showToast('Pengeluaran tercatat (Disetujui)');
-        void load();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal catat pengeluaran');
-      }
     });
 
     container.querySelectorAll<HTMLButtonElement>('[data-approve]').forEach((b) => {
@@ -252,5 +291,6 @@ export function renderAdminFinance(container: HTMLElement): void {
   };
 
   render();
+  attachPullToRefresh(() => load());
   void load();
 }

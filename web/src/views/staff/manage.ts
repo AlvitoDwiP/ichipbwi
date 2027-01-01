@@ -1,7 +1,10 @@
 import type { PublicCatalogResponse } from '../../lib/types.ts';
 import { apiFetch } from '../../lib/api.ts';
 import { esc, formatRupiah } from '../../lib/format.ts';
+import { attachPullToRefresh, attachSheetDrag, skeletonCardsHtml } from '../../lib/gestures.ts';
 import { compressImageToWebp } from '../../lib/image-webp.ts';
+import { runMorphButton } from '../../lib/morph-button.ts';
+import { openChatbotDrawer } from '../../components/chatbot-fab.ts';
 import { showToast } from '../../components/toast.ts';
 
 interface UserRow {
@@ -19,7 +22,7 @@ export function renderAdminManage(
 ): void {
   let catalog: PublicCatalogResponse | null = null;
   let users: UserRow[] = [];
-  let newMenuImg = '';
+  let activeSubTab: 'menu' | 'po' | 'kasir' = 'menu';
 
   const load = async (): Promise<void> => {
     try {
@@ -35,69 +38,16 @@ export function renderAdminManage(
     render();
   };
 
-  const render = (): void => {
-    if (!catalog) {
-      container.innerHTML = `<div class="card empty-state">Memuat pengaturan...</div>`;
-      return;
-    }
-
-    container.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h1 class="hero-headline" style="font-size:24px;margin:0;">Kelola Toko</h1>
-        <button type="button" class="btn-sm" id="btn-logout">Keluar</button>
-      </div>
-
-      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
-        <div>
-          <div style="font-weight:800;font-size:15px;">Sesi Ready Hari Ini</div>
-          <div style="font-size:12px;color:var(--ink-secondary);">Matikan jika hari ini hanya buka Batch PO</div>
-        </div>
-        <button type="button" class="switch-btn ${catalog.ready_open ? 'on' : ''}" id="sw-ready-open" aria-label="Toggle Ready Hari Ini"></button>
-      </div>
-
-      <div class="card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Batch PO / Event</h3>
-        <form id="new-batch-form" style="display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px;margin-bottom:10px;">
-          <input class="input" id="bt-name" required placeholder="Nama PO (mis: PO Jumat)" />
-          <input class="input" id="bt-date" type="date" required />
-          <button type="submit" class="btn-sm btn-sm-maroon" style="min-height:44px;">+ Buka</button>
-        </form>
-        ${catalog.open_batches
-          .map(
-            (b) => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:13px;">
-            <div><strong>${esc(b.name)}</strong> <span class="mono" style="font-size:11px;color:var(--ink-secondary);">(${esc(b.batch_date)})</span></div>
-            <button type="button" class="btn-sm ${b.status === 'open' ? 'btn-sm-green' : ''}" data-toggle-batch="${b.id}" data-status="${b.status}" data-name="${esc(b.name)}" data-date="${esc(b.batch_date)}">
-              ${b.status === 'open' ? 'Buka (Tutup?)' : 'Tutup (Buka?)'}
-            </button>
-          </div>`
-          )
-          .join('')}
-      </div>
-
-      <div class="card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Daftar Menu & Stok Ready</h3>
-        ${catalog.menus
-          .filter((m) => m.is_active)
-          .map(
-            (m) => `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-subtle);">
-            <div>
-              <div style="font-weight:700;font-size:14px;">${esc(m.name)}</div>
-              <div class="mono" style="font-size:11px;color:var(--ink-secondary);">
-                ${m.variants.map((v) => `${esc(v.label)} ${formatRupiah(v.price)}`).join(' · ')}
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <button type="button" class="switch-btn ${m.is_ready_available ? 'on' : ''}" data-menu-ready="${m.id}" data-val="${m.is_ready_available ? '1' : '0'}" title="Stok Ready"></button>
-              <button type="button" class="btn-sm" style="color:var(--brand-maroon);" data-archive-menu="${m.id}">Arsip</button>
-            </div>
-          </div>`
-          )
-          .join('')}
-
-        <form id="new-menu-form" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border-subtle);">
-          <div style="font-weight:800;font-size:14px;margin-bottom:8px;">+ Tambah Menu Baru</div>
+  const openAddMenuSheet = (): void => {
+    if (!catalog) return;
+    let newMenuImg = '';
+    const backdrop = document.createElement('div');
+    backdrop.className = 'sheet-backdrop';
+    backdrop.innerHTML = `
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <h3 style="margin:0 0 12px;font-size:18px;font-weight:800;">Tambah Menu Baru</h3>
+        <form id="new-menu-sheet-form">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div class="field"><label>Nama Menu</label><input class="input" id="nm-name" required placeholder="Misal: Dimsum Keju" /></div>
             <div class="field">
@@ -116,32 +66,182 @@ export function renderAdminManage(
             <div class="field"><label>Harga Varian 2</label><input class="input mono" id="nm-v2-prc" type="number" min="0" placeholder="65000" /></div>
           </div>
           <div class="field"><label>Deskripsi Singkat</label><input class="input" id="nm-desc" placeholder="Deskripsi menu di halaman pelanggan" /></div>
-          <div class="field"><label>Foto Menu (Opsional, auto-kompres WebP)</label><input class="input" type="file" accept="image/*" id="nm-img" style="padding:8px;" /></div>
-          <button type="submit" class="btn-primary">Simpan Menu Baru</button>
-        </form>
-      </div>
-
-      <div class="card" style="margin-bottom:12px;">
-        <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Akun Kasir & Admin</h3>
-        ${users
-          .map(
-            (u) => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle);font-size:13px;">
-            <div><strong>${esc(u.display_name)}</strong> <span class="mono" style="font-size:11px;color:var(--ink-secondary);">@${esc(u.username)} · ${esc(u.role)}</span></div>
-            <span class="tag ${u.is_active ? 'tag-green' : 'tag-dibatalkan'}">${u.is_active ? 'Aktif' : 'Nonaktif'}</span>
-          </div>`
-          )
-          .join('')}
-        <form id="new-kasir-form" style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <input class="input" id="uk-user" required placeholder="Username kasir" />
-          <input class="input" id="uk-name" required placeholder="Nama kasir" />
-          <input class="input" id="uk-pass" type="password" required minlength="6" placeholder="Password (min 6)" />
-          <button type="submit" class="btn-primary" style="min-height:44px;">+ Buat Kasir</button>
+          <div class="field"><label>Foto Menu (Opsional, auto WebP)</label><input class="input" type="file" accept="image/*" id="nm-img" style="padding:8px;" /></div>
+          <button type="submit" class="btn-primary" id="nm-submit-btn">Simpan Menu Baru</button>
         </form>
       </div>
     `;
+    const panel = backdrop.querySelector<HTMLElement>('.sheet-panel')!;
+    const closeSheet = attachSheetDrag(backdrop, panel);
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeSheet();
+    });
+    backdrop.querySelector<HTMLInputElement>('#nm-img')?.addEventListener('change', async (e) => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (f) newMenuImg = await compressImageToWebp(f, 400, 0.72);
+    });
+    backdrop.querySelector<HTMLFormElement>('#new-menu-sheet-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = backdrop.querySelector<HTMLButtonElement>('#nm-submit-btn');
+      if (!btn) return;
+      const variants = [
+        {
+          label: backdrop.querySelector<HTMLInputElement>('#nm-v1-lbl')?.value || 'Porsi',
+          price: Number(backdrop.querySelector<HTMLInputElement>('#nm-v1-prc')?.value || 0),
+        },
+      ];
+      const v2Lbl = (backdrop.querySelector<HTMLInputElement>('#nm-v2-lbl')?.value || '').trim();
+      const v2Prc = Number(backdrop.querySelector<HTMLInputElement>('#nm-v2-prc')?.value || 0);
+      if (v2Lbl && v2Prc > 0) variants.push({ label: v2Lbl, price: v2Prc });
 
+      try {
+        await runMorphButton(
+          btn,
+          () =>
+            apiFetch('/api/admin/menus', {
+              method: 'POST',
+              body: JSON.stringify({
+                category_id: Number(backdrop.querySelector<HTMLSelectElement>('#nm-cat')?.value || 1),
+                name: backdrop.querySelector<HTMLInputElement>('#nm-name')?.value || '',
+                description: backdrop.querySelector<HTMLInputElement>('#nm-desc')?.value || '',
+                image_data: newMenuImg,
+                has_sauce_option: true,
+                sauce_options: ['Chili Oil', 'Hot Lava'],
+                variants,
+              }),
+            }),
+          'Menu Tersimpan!'
+        );
+        closeSheet();
+        await onCatalogMutated();
+        await load();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Gagal tambah menu');
+      }
+    });
+    document.body.appendChild(backdrop);
+  };
+
+  const render = (): void => {
+    document.querySelector('.fab-primary')?.remove();
+    if (catalog && activeSubTab === 'menu') {
+      const fab = document.createElement('button');
+      fab.type = 'button';
+      fab.className = 'fab-primary';
+      fab.textContent = '+ Menu';
+      fab.addEventListener('click', openAddMenuSheet);
+      document.body.appendChild(fab);
+    }
+
+    if (!catalog) {
+      container.innerHTML = skeletonCardsHtml(4);
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="sticky-top">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h1 class="hero-headline" style="font-size:22px;margin:0;">Kelola Toko</h1>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="icon-btn" style="width:36px;height:36px;font-weight:800;color:var(--brand-maroon);" id="mng-help-btn" aria-label="Bantuan">?</button>
+            <button type="button" class="btn-sm" id="btn-logout">Keluar</button>
+          </div>
+        </div>
+        <div class="pill-row" style="margin-bottom:0;">
+          <button type="button" class="pill ${activeSubTab === 'menu' ? 'active' : ''}" data-subtab="menu">Menu & Stok</button>
+          <button type="button" class="pill ${activeSubTab === 'po' ? 'active' : ''}" data-subtab="po">Batch PO</button>
+          <button type="button" class="pill ${activeSubTab === 'kasir' ? 'active' : ''}" data-subtab="kasir">Akun Kasir</button>
+        </div>
+      </div>
+
+      ${
+        activeSubTab === 'menu'
+          ? `
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+          <div>
+            <div style="font-weight:800;font-size:15px;">Sesi Ready Hari Ini</div>
+            <div style="font-size:12px;color:var(--ink-secondary);">Matikan jika hari ini hanya buka Batch PO</div>
+          </div>
+          <button type="button" class="switch-btn ${catalog.ready_open ? 'on' : ''}" id="sw-ready-open" aria-label="Toggle Ready Hari Ini"></button>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Daftar Menu & Stok Ready</h3>
+          ${catalog.menus
+            .filter((m) => m.is_active)
+            .map(
+              (m) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-subtle);">
+              <div>
+                <div style="font-weight:700;font-size:14px;">${esc(m.name)}</div>
+                <div class="mono" style="font-size:11px;color:var(--ink-secondary);">
+                  ${m.variants.map((v) => `${esc(v.label)} ${formatRupiah(v.price)}`).join(' · ')}
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button type="button" class="switch-btn ${m.is_ready_available ? 'on' : ''}" data-menu-ready="${m.id}" data-val="${m.is_ready_available ? '1' : '0'}" title="Stok Ready"></button>
+                <button type="button" class="btn-sm" style="color:var(--brand-maroon);" data-archive-menu="${m.id}">Arsip</button>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>`
+          : activeSubTab === 'po'
+            ? `
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Batch PO / Event</h3>
+          <form id="new-batch-form" style="display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px;margin-bottom:12px;">
+            <input class="input" id="bt-name" required placeholder="Nama PO (mis: PO Jumat)" />
+            <input class="input" id="bt-date" type="date" required />
+            <button type="submit" class="btn-sm btn-sm-maroon" style="min-height:44px;">+ Buka</button>
+          </form>
+          ${
+            catalog.open_batches.length === 0
+              ? `<div style="font-size:13px;color:var(--ink-secondary);">Belum ada Batch PO.</div>`
+              : catalog.open_batches
+                  .map(
+                    (b) => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:13px;">
+                    <div><strong>${esc(b.name)}</strong> <span class="mono" style="font-size:11px;color:var(--ink-secondary);">(${esc(b.batch_date)})</span></div>
+                    <button type="button" class="btn-sm ${b.status === 'open' ? 'btn-sm-green' : ''}" data-toggle-batch="${b.id}" data-status="${b.status}" data-name="${esc(b.name)}" data-date="${esc(b.batch_date)}">
+                      ${b.status === 'open' ? 'Buka (Tutup?)' : 'Tutup (Buka?)'}
+                    </button>
+                  </div>`
+                  )
+                  .join('')
+          }
+        </div>`
+            : `
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Akun Kasir & Admin</h3>
+          ${users
+            .map(
+              (u) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-subtle);font-size:13px;">
+              <div><strong>${esc(u.display_name)}</strong> <span class="mono" style="font-size:11px;color:var(--ink-secondary);">@${esc(u.username)} · ${esc(u.role)}</span></div>
+              <span class="tag ${u.is_active ? 'tag-green' : 'tag-dibatalkan'}">${u.is_active ? 'Aktif' : 'Nonaktif'}</span>
+            </div>`
+            )
+            .join('')}
+          <form id="new-kasir-form" style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <input class="input" id="uk-user" required placeholder="Username kasir" />
+            <input class="input" id="uk-name" required placeholder="Nama kasir" />
+            <input class="input" id="uk-pass" type="password" required minlength="6" placeholder="Password (min 6)" />
+            <button type="submit" class="btn-primary" style="min-height:44px;">+ Buat Kasir</button>
+          </form>
+        </div>`
+      }
+    `;
+
+    container.querySelector('#mng-help-btn')?.addEventListener('click', () => openChatbotDrawer('admin'));
     container.querySelector('#btn-logout')?.addEventListener('click', onLogout);
+
+    container.querySelectorAll<HTMLButtonElement>('[data-subtab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        activeSubTab = (b.dataset.subtab as 'menu' | 'po' | 'kasir') || 'menu';
+        render();
+      });
+    });
 
     container.querySelector('#sw-ready-open')?.addEventListener('click', async () => {
       if (!catalog) return;
@@ -175,45 +275,6 @@ export function renderAdminManage(
         await onCatalogMutated();
         await load();
       });
-    });
-
-    container.querySelector<HTMLInputElement>('#nm-img')?.addEventListener('change', async (e) => {
-      const f = (e.target as HTMLInputElement).files?.[0];
-      if (f) newMenuImg = await compressImageToWebp(f, 400, 0.72);
-    });
-
-    container.querySelector<HTMLFormElement>('#new-menu-form')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const variants = [
-        {
-          label: container.querySelector<HTMLInputElement>('#nm-v1-lbl')?.value || 'Porsi',
-          price: Number(container.querySelector<HTMLInputElement>('#nm-v1-prc')?.value || 0),
-        },
-      ];
-      const v2Lbl = (container.querySelector<HTMLInputElement>('#nm-v2-lbl')?.value || '').trim();
-      const v2Prc = Number(container.querySelector<HTMLInputElement>('#nm-v2-prc')?.value || 0);
-      if (v2Lbl && v2Prc > 0) variants.push({ label: v2Lbl, price: v2Prc });
-
-      try {
-        await apiFetch('/api/admin/menus', {
-          method: 'POST',
-          body: JSON.stringify({
-            category_id: Number(container.querySelector<HTMLSelectElement>('#nm-cat')?.value || 1),
-            name: container.querySelector<HTMLInputElement>('#nm-name')?.value || '',
-            description: container.querySelector<HTMLInputElement>('#nm-desc')?.value || '',
-            image_data: newMenuImg,
-            has_sauce_option: true,
-            sauce_options: ['Chili Oil', 'Hot Lava'],
-            variants,
-          }),
-        });
-        newMenuImg = '';
-        showToast('Menu baru ditambahkan ke katalog pelanggan!');
-        await onCatalogMutated();
-        await load();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Gagal tambah menu');
-      }
     });
 
     container.querySelector<HTMLFormElement>('#new-batch-form')?.addEventListener('submit', async (e) => {
@@ -271,5 +332,6 @@ export function renderAdminManage(
   };
 
   render();
+  attachPullToRefresh(() => load());
   void load();
 }

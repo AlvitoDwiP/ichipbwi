@@ -1,6 +1,7 @@
 import type { CatalogMenu, PublicCatalogResponse } from '../../lib/types.ts';
-import { addToCart, loadCart } from '../../lib/cart.ts';
+import { addToCart, calcCartTotal, loadCart } from '../../lib/cart.ts';
 import { esc, formatRupiah } from '../../lib/format.ts';
+import { attachHideOnScrollHeader } from '../../lib/gestures.ts';
 import { openMenuSheet } from '../../components/menu-sheet.ts';
 import { showToast } from '../../components/toast.ts';
 import { navigate } from '../../router.ts';
@@ -17,7 +18,21 @@ export function renderPublicHome(
     (catalog.open_batches.length > 0 && m.is_po_available);
 
   const render = (): void => {
-    const cartCount = loadCart().reduce((s, i) => s + i.qty, 0);
+    const cart = loadCart();
+    const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+    const cartTotal = calcCartTotal(cart);
+    document.querySelector('.floating-cart-bar')?.remove();
+    if (cartCount > 0) {
+      const bar = document.createElement('button');
+      bar.type = 'button';
+      bar.className = 'floating-cart-bar';
+      bar.innerHTML = `
+        <span>${cartCount} item di keranjang</span>
+        <span class="mono">${formatRupiah(cartTotal)} · Pesan →</span>
+      `;
+      bar.addEventListener('click', () => navigate('/keranjang'));
+      document.body.appendChild(bar);
+    }
     const featured = catalog.menus.filter((m) => m.is_best_seller);
     const heroMenus = featured.length > 0 ? featured : catalog.menus.slice(0, 3);
     const listMenus =
@@ -33,21 +48,23 @@ export function renderPublicHome(
       .join(' ');
 
     container.innerHTML = `
-      <header class="topbar">
-        <div class="brand-lockup">
-          <button type="button" class="brand-badge" id="go-admin-btn" title="Portal Admin & Kasir" aria-label="Masuk Portal Admin & Kasir" style="cursor:pointer;">
-            <img src="/logo-ichip.jpg" alt="ichip" />
-          </button>
-          <div>
-            <div class="brand-title">${esc(catalog.store.store_name || 'ichip')}</div>
-            <div class="brand-sub">${esc(catalog.store.tagline || 'definitely delicious')}</div>
+      <div class="sticky-top" id="home-sticky-header">
+        <header class="topbar" style="margin-bottom:0;">
+          <div class="brand-lockup">
+            <button type="button" class="brand-badge" id="go-admin-btn" title="Portal Admin & Kasir" aria-label="Masuk Portal Admin & Kasir" style="cursor:pointer;">
+              <img src="/logo-ichip.jpg" alt="ichip" />
+            </button>
+            <div>
+              <div class="brand-title">${esc(catalog.store.store_name || 'ichip')}</div>
+              <div class="brand-sub">${esc(catalog.store.tagline || 'definitely delicious')}</div>
+            </div>
           </div>
-        </div>
-        <button type="button" class="icon-btn" id="top-cart-btn" aria-label="Keranjang">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
-          ${cartCount > 0 ? `<span class="badge-count">${cartCount}</span>` : ''}
-        </button>
-      </header>
+          <button type="button" class="icon-btn" id="top-cart-btn" aria-label="Keranjang">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+            ${cartCount > 0 ? `<span class="badge-count">${cartCount}</span>` : ''}
+          </button>
+        </header>
+      </div>
 
       <h1 class="hero-headline">Mau dimsum apa<br/>hari ini?</h1>
 
@@ -67,7 +84,7 @@ export function renderPublicHome(
         <span style="font-size:12px;color:var(--ink-secondary);">Geser untuk lihat</span>
       </div>
 
-      <div class="featured-scroll">
+      <div class="featured-scroll" id="home-featured-scroll">
         ${heroMenus
           .map((m) => {
             const minPrice = Math.min(...m.variants.map((v) => v.price));
@@ -97,6 +114,9 @@ export function renderPublicHome(
             `;
           })
           .join('')}
+      </div>
+      <div class="snap-dots" id="home-snap-dots">
+        ${heroMenus.map((_, i) => `<span class="snap-dot ${i === 0 ? 'active' : ''}"></span>`).join('')}
       </div>
 
       <div class="pill-row">
@@ -146,8 +166,21 @@ export function renderPublicHome(
       </div>
     `;
 
+    attachHideOnScrollHeader(container.querySelector<HTMLElement>('#home-sticky-header'));
+
     container.querySelector('#top-cart-btn')?.addEventListener('click', () => navigate('/keranjang'));
     container.querySelector('#go-admin-btn')?.addEventListener('click', () => navigate('/admin/hari-ini'));
+
+    const scroller = container.querySelector<HTMLElement>('#home-featured-scroll');
+    const dots = container.querySelectorAll<HTMLElement>('#home-snap-dots .snap-dot');
+    scroller?.addEventListener(
+      'scroll',
+      () => {
+        const idx = Math.min(dots.length - 1, Math.round(scroller.scrollLeft / 258));
+        dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+      },
+      { passive: true }
+    );
 
     container.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
