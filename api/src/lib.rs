@@ -164,6 +164,14 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
                 routes::reports::handle_admin_report_summary(req, &db).await
             }
 
+            // AI Proxy (Scan Chat WA + Role-Aware Chatbot Pemandu)
+            (Method::Post, "/api/staff/ai/scan-order") => {
+                routes::ai::handle_scan_order(req, &db, &env).await
+            }
+            (Method::Post, "/api/staff/ai/help") => {
+                routes::ai::handle_ai_help(req, &db, &env).await
+            }
+
             _ => routes::auth::json_error(404, "Endpoint tidak ditemukan"),
         };
     }
