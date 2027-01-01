@@ -1,0 +1,17 @@
+name = "ichip-dimsum"
+main = "api/build/worker/shim.mjs"
+compatibility_date = "2026-01-01"
+
+[build]
+command = "cd api && worker-build --release"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ichip-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"

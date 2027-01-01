@@ -1,0 +1,16 @@
+# Build outputs
+dist/
+api/target/
+api/build/
+web/node_modules/
+node_modules/
+
+# Cloudflare & secrets
+.wrangler/
+.dev.vars
+.env
+.env.*
+
+# Local scratch & OS
+.DS_Store
+.superpowers/
