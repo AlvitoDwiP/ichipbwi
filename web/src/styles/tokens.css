@@ -1,34 +1,41 @@
 :root {
-  --bg-canvas: #F7F1E8;
-  --bg-surface: #FFFDF9;
-  --bg-soft: #EFE5D8;
-  --border-subtle: #E6D8C6;
+  /* 60% — Pamphlet Warm Cream & Crisp White */
+  --bg-canvas: #EDE1D9;
+  --bg-surface: #FFFFFF;
+  --bg-soft: #E5D5CA;
+  --border-subtle: #DFCCC0;
 
-  --brand-maroon: #8E1F2A;
-  --brand-maroon-dark: #6E151E;
-  --brand-maroon-soft: #FBE9EB;
+  /* 30% — Pamphlet Maroon Family (Structure, Nav, Active Controls, Ink) */
+  --brand-maroon: #93242D;
+  --brand-maroon-dark: #741A21;
+  --brand-maroon-soft: #F7E7E8;
+  --structure-dark: #93242D;
+  --structure-dark-hover: #741A21;
 
-  --accent-green: #1E5C34;
-  --accent-green-soft: #E3F3E8;
+  /* Tinted Maroon Ink (stays strictly inside the pamphlet maroon family) */
+  --ink-primary: #4A1116;
+  --ink-secondary: #7C4449;
+  --ink-muted: #9E7276;
 
-  --ink-primary: #261B18;
-  --ink-secondary: #6A5A53;
-  --ink-muted: #9A8A82;
+  /* 10% — Pamphlet Forest Green (Prices, Ready/Lunas/Selesai, Positive Accent) */
+  --accent-green: #1D5A2D;
+  --accent-green-soft: #E3EFE6;
 
-  --status-baru-bg: #FEF3C7;
-  --status-baru-fg: #92400E;
-  --status-disiapkan-bg: #FFEDD5;
-  --status-disiapkan-fg: #C2410C;
-  --status-selesai-bg: #DCFCE7;
-  --status-selesai-fg: #1E5C34;
-  --status-batal-bg: #F1F5F9;
-  --status-batal-fg: #475569;
+  /* Semantic Statuses — strictly derived from the 3 pamphlet colors only */
+  --status-baru-bg: #F7E7E8;
+  --status-baru-fg: #93242D;
+  --status-disiapkan-bg: #93242D;
+  --status-disiapkan-fg: #FFFFFF;
+  --status-selesai-bg: #E3EFE6;
+  --status-selesai-fg: #1D5A2D;
+  --status-batal-bg: #E5D5CA;
+  --status-batal-fg: #7C4449;
 
   --radius-card: 22px;
   --radius-pill: 999px;
   --radius-input: 14px;
-  --shadow-card: 0 6px 20px rgba(72, 34, 24, 0.06);
-  --shadow-float: 0 12px 32px rgba(56, 18, 22, 0.16);
+  --shadow-card: 0 4px 16px rgba(147, 36, 45, 0.07);
+  --shadow-float: 0 12px 30px rgba(74, 17, 22, 0.16);
 
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;

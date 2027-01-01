@@ -63,7 +63,7 @@ export function renderStaffToday(
     container.innerHTML = `
       <header class="topbar">
         <div class="brand-lockup">
-          <div class="brand-badge">ic</div>
+          <div class="brand-badge"><img src="/logo-ichip.jpg" alt="ichip" /></div>
           <div>
             <div class="brand-title">ichip · ${user.role === 'admin' ? 'Admin' : 'Kasir'}</div>
             <div class="brand-sub">Halo, ${esc(user.display_name)}</div>

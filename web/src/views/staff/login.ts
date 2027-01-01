@@ -16,7 +16,7 @@ export function renderStaffLogin(
         <div class="card">
           <div class="checkered-strip" style="margin-bottom:14px;"></div>
           <div class="brand-lockup" style="margin-bottom:14px;">
-            <div class="brand-badge">ic</div>
+            <div class="brand-badge"><img src="/logo-ichip.jpg" alt="ichip" /></div>
             <div>
               <div class="brand-title">ichip · Portal Internal</div>
               <div class="brand-sub">${needsBootstrap ? 'Setup Akun Owner Pertama Kali' : 'Masuk sebagai Admin atau Kasir'}</div>

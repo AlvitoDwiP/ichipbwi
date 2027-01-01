@@ -4,7 +4,14 @@
   "description": "Pesan dimsum ichip Banyuwangi, lacak pesanan, dan kasir UMKM.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F7F1E8",
-  "theme_color": "#8E1F2A",
-  "icons": []
+  "background_color": "#EDE1D9",
+  "theme_color": "#93242D",
+  "icons": [
+    {
+      "src": "/logo-ichip.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
 }

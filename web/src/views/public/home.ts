@@ -35,7 +35,9 @@ export function renderPublicHome(
     container.innerHTML = `
       <header class="topbar">
         <div class="brand-lockup">
-          <button type="button" class="brand-badge" id="go-admin-btn" title="Portal Admin & Kasir" aria-label="Masuk Portal Admin & Kasir" style="border:none;cursor:pointer;">ic</button>
+          <button type="button" class="brand-badge" id="go-admin-btn" title="Portal Admin & Kasir" aria-label="Masuk Portal Admin & Kasir" style="cursor:pointer;">
+            <img src="/logo-ichip.jpg" alt="ichip" />
+          </button>
           <div>
             <div class="brand-title">${esc(catalog.store.store_name || 'ichip')}</div>
             <div class="brand-sub">${esc(catalog.store.tagline || 'definitely delicious')}</div>
