@@ -25,7 +25,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     if path.starts_with("/api/") {
         let db = env.d1("DB")?;
 
-        return match (method, path.as_str()) {
+        let outcome = match (method, path.as_str()) {
             // Auth & Users
             (Method::Post, "/api/auth/bootstrap") => routes::auth::handle_bootstrap(req, &db).await,
             (Method::Post, "/api/auth/login") => routes::auth::handle_login(req, &db).await,
@@ -173,6 +173,13 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             }
 
             _ => routes::auth::json_error(404, "Endpoint tidak ditemukan"),
+        };
+        return match outcome {
+            Ok(resp) => Ok(resp),
+            Err(err) => {
+                console_error!("API error on {path}: {err}");
+                routes::auth::json_error(500, &format!("Server error: {err}"))
+            }
         };
     }
 

@@ -2,6 +2,37 @@ import type { CartItem } from './types.ts';
 
 const CART_KEY = 'ichip_cart_v1';
 const LAST_CODE_KEY = 'ichip_last_order_code_v1';
+const CHECKOUT_DRAFT_KEY = 'ichip_checkout_draft_v1';
+
+export interface CheckoutDraft {
+  orderType?: 'ready' | 'po';
+  selectedBatchId?: number | null;
+  deliveryType?: 'pickup' | 'delivery';
+  customerName?: string;
+  customerWa?: string;
+  deliveryAddress?: string;
+  notes?: string;
+}
+
+export function loadCheckoutDraft(): CheckoutDraft {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(CHECKOUT_DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as CheckoutDraft) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveCheckoutDraft(draft: CheckoutDraft): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(draft));
+}
+
+export function clearCheckoutDraft(): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+}
 
 export function calcCartItemSubtotal(item: CartItem): number {
   const addonsTotal = item.addons.reduce((sum, a) => sum + a.price * a.qty, 0);

@@ -4,7 +4,10 @@ import {
   calcCartItemSubtotal,
   calcCartTotal,
   clearCart,
+  clearCheckoutDraft,
   loadCart,
+  loadCheckoutDraft,
+  saveCheckoutDraft,
   saveLastOrderCode,
   updateCartQty,
 } from '../../lib/cart.ts';
@@ -20,15 +23,38 @@ export function renderPublicCart(
   catalog: PublicCatalogResponse,
   onCartUpdated: () => void
 ): void {
-  let orderType: 'ready' | 'po' = catalog.ready_open ? 'ready' : 'po';
-  let selectedBatchId: number | null = catalog.open_batches[0]?.id ?? null;
-  let deliveryType: 'pickup' | 'delivery' = 'pickup';
-  let customerName = '';
-  let customerWa = '';
-  let deliveryAddress = '';
-  let notes = '';
+  const saved = loadCheckoutDraft();
+  let orderType: 'ready' | 'po' =
+    saved.orderType === 'po' && catalog.open_batches.length > 0
+      ? 'po'
+      : saved.orderType === 'ready' && catalog.ready_open
+        ? 'ready'
+        : catalog.ready_open
+          ? 'ready'
+          : 'po';
+  let selectedBatchId: number | null =
+    saved.selectedBatchId && catalog.open_batches.some((b) => b.id === saved.selectedBatchId)
+      ? saved.selectedBatchId
+      : (catalog.open_batches[0]?.id ?? null);
+  let deliveryType: 'pickup' | 'delivery' = saved.deliveryType === 'delivery' ? 'delivery' : 'pickup';
+  let customerName = saved.customerName || '';
+  let customerWa = saved.customerWa || '';
+  let deliveryAddress = saved.deliveryAddress || '';
+  let notes = saved.notes || '';
   let submittedResult: { code: string; waUrl: string; total: number } | null = null;
   let isSubmitting = false;
+
+  const persistDraft = (): void => {
+    saveCheckoutDraft({
+      orderType,
+      selectedBatchId,
+      deliveryType,
+      customerName,
+      customerWa,
+      deliveryAddress,
+      notes,
+    });
+  };
 
   const render = (): void => {
     if (submittedResult) {
@@ -81,7 +107,7 @@ export function renderPublicCart(
         <span style="font-size:11px;color:var(--ink-secondary);">Geser kiri item untuk hapus</span>
       </div>
 
-      <div style="margin-bottom:14px;">
+      <div style="margin-bottom:10px;">
         ${cart
           .map((item) => {
             const sub = calcCartItemSubtotal(item);
@@ -91,7 +117,7 @@ export function renderPublicCart(
             return `
               <div class="swipe-row" data-swipe-key="${esc(item.key)}">
                 <div class="swipe-bg">Hapus</div>
-                <div class="menu-row-card swipe-front">
+                <div class="menu-row-card swipe-front no-enter-anim">
                   <div class="menu-row-info">
                     <div class="menu-row-title">${esc(item.menu_name)} <span style="font-weight:500;color:var(--ink-secondary);">(${esc(item.variant_label)})</span></div>
                     <div class="menu-row-desc">
@@ -112,7 +138,12 @@ export function renderPublicCart(
           .join('')}
       </div>
 
-      <form class="card" id="checkout-form">
+      <button type="button" class="add-more-btn" id="add-more-menu-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Tambah menu lain</span>
+      </button>
+
+      <form class="card no-enter-anim" id="checkout-form">
         <div class="field">
           <label>Pilih Sesi Pesanan</label>
           <div class="option-grid">
@@ -154,21 +185,29 @@ export function renderPublicCart(
 
         <div class="field">
           <label>Pengambilan</label>
-          <div class="option-grid">
-            <button type="button" class="option-pill ${deliveryType === 'pickup' ? 'selected' : ''}" id="del-pickup">Ambil Sendiri</button>
-            <button type="button" class="option-pill ${deliveryType === 'delivery' ? 'selected' : ''}" id="del-delivery">Diantar</button>
+          <div class="segmented-switch ${deliveryType === 'delivery' ? 'is-right' : ''}" id="delivery-switch" role="tablist">
+            <span class="segmented-thumb" aria-hidden="true"></span>
+            <button type="button" class="segmented-opt ${deliveryType === 'pickup' ? 'active' : ''}" id="del-pickup" role="tab" aria-selected="${deliveryType === 'pickup'}">Ambil Sendiri</button>
+            <button type="button" class="segmented-opt ${deliveryType === 'delivery' ? 'active' : ''}" id="del-delivery" role="tab" aria-selected="${deliveryType === 'delivery'}">Diantar</button>
           </div>
         </div>
 
-        ${
-          deliveryType === 'delivery'
-            ? `
-          <div class="field">
-            <label for="cust-addr">Alamat Antar (Ongkir diinfokan di WA)</label>
-            <textarea class="textarea" id="cust-addr" required placeholder="Tulis alamat lengkap / patokan">${esc(deliveryAddress)}</textarea>
-          </div>`
-            : `<p style="font-size:12px;color:var(--ink-secondary);margin:-4px 0 12px;">Lokasi ambil: <strong>${esc(catalog.store.address)}</strong></p>`
-        }
+        <div class="collapse-wrap ${deliveryType === 'pickup' ? 'expanded' : ''}" id="pickup-info-wrap">
+          <div class="collapse-inner">
+            <p style="font-size:12px;color:var(--ink-secondary);margin:0 0 12px;">
+              Lokasi ambil: <strong>${esc(catalog.store.address)}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div class="collapse-wrap ${deliveryType === 'delivery' ? 'expanded' : ''}" id="delivery-addr-wrap">
+          <div class="collapse-inner">
+            <div class="field" style="margin-top:2px;">
+              <label for="cust-addr">Alamat Antar (Ongkir diinfokan di WA)</label>
+              <textarea class="textarea" id="cust-addr" ${deliveryType === 'delivery' ? 'required' : ''} placeholder="Tulis alamat lengkap / patokan">${esc(deliveryAddress)}</textarea>
+            </div>
+          </div>
+        </div>
 
         <div class="field">
           <label for="cust-notes">Catatan Tambahan (Opsional)</label>
@@ -211,24 +250,49 @@ export function renderPublicCart(
     });
 
     container.querySelector('#sess-ready')?.addEventListener('click', () => {
+      syncInputs();
       orderType = 'ready';
+      persistDraft();
       render();
     });
     container.querySelector('#sess-po')?.addEventListener('click', () => {
+      syncInputs();
       orderType = 'po';
+      persistDraft();
       render();
     });
     container.querySelector<HTMLSelectElement>('#po-batch')?.addEventListener('change', (e) => {
       selectedBatchId = Number((e.target as HTMLSelectElement).value);
+      persistDraft();
     });
-    container.querySelector('#del-pickup')?.addEventListener('click', () => {
-      deliveryType = 'pickup';
-      render();
+    container.querySelector('#add-more-menu-btn')?.addEventListener('click', () => {
+      syncInputs();
+      persistDraft();
+      navigate('/menu');
     });
-    container.querySelector('#del-delivery')?.addEventListener('click', () => {
-      deliveryType = 'delivery';
-      render();
-    });
+
+    const applyDeliveryToggle = (next: 'pickup' | 'delivery'): void => {
+      deliveryType = next;
+      const sw = container.querySelector('#delivery-switch');
+      const pickupBtn = container.querySelector('#del-pickup');
+      const deliveryBtn = container.querySelector('#del-delivery');
+      const pickupWrap = container.querySelector('#pickup-info-wrap');
+      const addrWrap = container.querySelector('#delivery-addr-wrap');
+      const addrInput = container.querySelector<HTMLTextAreaElement>('#cust-addr');
+
+      sw?.classList.toggle('is-right', next === 'delivery');
+      pickupBtn?.classList.toggle('active', next === 'pickup');
+      deliveryBtn?.classList.toggle('active', next === 'delivery');
+      pickupBtn?.setAttribute('aria-selected', String(next === 'pickup'));
+      deliveryBtn?.setAttribute('aria-selected', String(next === 'delivery'));
+      pickupWrap?.classList.toggle('expanded', next === 'pickup');
+      addrWrap?.classList.toggle('expanded', next === 'delivery');
+      if (addrInput) addrInput.required = next === 'delivery';
+      persistDraft();
+    };
+
+    container.querySelector('#del-pickup')?.addEventListener('click', () => applyDeliveryToggle('pickup'));
+    container.querySelector('#del-delivery')?.addEventListener('click', () => applyDeliveryToggle('delivery'));
 
     const syncInputs = (): void => {
       customerName = (container.querySelector<HTMLInputElement>('#cust-name')?.value || '').trim();
@@ -236,6 +300,16 @@ export function renderPublicCart(
       deliveryAddress = (container.querySelector<HTMLTextAreaElement>('#cust-addr')?.value || '').trim();
       notes = (container.querySelector<HTMLInputElement>('#cust-notes')?.value || '').trim();
     };
+
+    ['#cust-name', '#cust-wa', '#cust-addr', '#cust-notes'].forEach((sel) => {
+      container.querySelector(sel)?.addEventListener('input', () => {
+        customerName = container.querySelector<HTMLInputElement>('#cust-name')?.value || '';
+        customerWa = container.querySelector<HTMLInputElement>('#cust-wa')?.value || '';
+        deliveryAddress = container.querySelector<HTMLTextAreaElement>('#cust-addr')?.value || '';
+        notes = container.querySelector<HTMLInputElement>('#cust-notes')?.value || '';
+        persistDraft();
+      });
+    });
 
     container.querySelector<HTMLFormElement>('#checkout-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -301,6 +375,12 @@ export function renderPublicCart(
         });
 
         saveLastOrderCode(res.code);
+        customerName = '';
+        customerWa = '';
+        deliveryAddress = '';
+        notes = '';
+        deliveryType = 'pickup';
+        clearCheckoutDraft();
         clearCart();
         onCartUpdated();
         submittedResult = { code: res.code, waUrl, total: res.total_amount };

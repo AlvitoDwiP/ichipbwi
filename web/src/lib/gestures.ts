@@ -310,3 +310,65 @@ export function attachHideOnScrollHeader(headerEl: HTMLElement | null): void {
     window.removeEventListener('scroll', onScroll);
   };
 }
+
+export function flyToCart(sourceEl: HTMLElement | null, imageOrInitials?: string): void {
+  const target =
+    document.querySelector<HTMLElement>('.floating-cart-bar') ||
+    document.querySelector<HTMLElement>('.nav-item[data-path="/keranjang"]') ||
+    document.querySelector<HTMLElement>('#top-cart-btn');
+  if (!target) return;
+
+  const startRect = sourceEl
+    ? sourceEl.getBoundingClientRect()
+    : {
+        left: window.innerWidth / 2 - 20,
+        top: window.innerHeight * 0.55,
+        width: 40,
+        height: 40,
+      };
+  const endRect = target.getBoundingClientRect();
+
+  const dot = document.createElement('div');
+  dot.className = 'fly-dot';
+  if (imageOrInitials && imageOrInitials.startsWith('data:')) {
+    dot.innerHTML = `<img src="${imageOrInitials}" alt="" />`;
+  } else {
+    dot.textContent = (imageOrInitials || '+1').slice(0, 2).toUpperCase();
+  }
+
+  const sx = startRect.left + startRect.width / 2 - 22;
+  const sy = startRect.top + startRect.height / 2 - 22;
+  const ex = endRect.left + endRect.width / 2 - 22;
+  const ey = endRect.top + endRect.height / 2 - 22;
+
+  dot.style.left = `${sx}px`;
+  dot.style.top = `${sy}px`;
+  document.body.appendChild(dot);
+
+  const midX = (sx + ex) / 2;
+  const midY = Math.min(sy, ey) - 70;
+
+  if (typeof dot.animate === 'function') {
+    const anim = dot.animate(
+      [
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+        { transform: `translate(${midX - sx}px, ${midY - sy}px) scale(0.92)`, opacity: 0.95, offset: 0.45 },
+        { transform: `translate(${ex - sx}px, ${ey - sy}px) scale(0.32)`, opacity: 0.25 },
+      ],
+      { duration: 540, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+    );
+    anim.onfinish = () => {
+      dot.remove();
+      const liveTarget =
+        document.querySelector<HTMLElement>('.floating-cart-bar') ||
+        document.querySelector<HTMLElement>('.nav-item[data-path="/keranjang"]');
+      if (liveTarget) {
+        liveTarget.classList.remove('cart-bump');
+        void liveTarget.offsetWidth;
+        liveTarget.classList.add('cart-bump');
+      }
+    };
+  } else {
+    dot.remove();
+  }
+}

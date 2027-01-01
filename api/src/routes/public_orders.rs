@@ -236,7 +236,7 @@ struct DateKeyRow {
 
 pub async fn generate_next_order_code(db: &D1Database) -> Result<String> {
     let dk_row: Option<DateKeyRow> = db
-        .prepare("SELECT strftime('%y%m%d', 'now', '+7 hours') AS date_key")
+        .prepare("SELECT substr(strftime('%Y%m%d', 'now', '+7 hours'), 3) AS date_key")
         .first(None)
         .await?;
     let date_key = dk_row.map(|r| r.date_key).unwrap_or_else(|| "270101".to_string());

@@ -1,6 +1,6 @@
 import type { CartAddon, CartItem, CatalogAddon, CatalogMenu } from '../lib/types.ts';
 import { esc, formatRupiah } from '../lib/format.ts';
-import { attachSheetDrag } from '../lib/gestures.ts';
+import { attachSheetDrag, flyToCart } from '../lib/gestures.ts';
 
 export function openMenuSheet(
   menu: CatalogMenu,
@@ -42,17 +42,26 @@ export function openMenuSheet(
 
   const render = (): void => {
     const thumbHtml = menu.image_data
-      ? `<img class="menu-thumb" src="${esc(menu.image_data)}" alt="${esc(menu.name)}" />`
-      : `<div class="menu-thumb">${esc(menu.name.slice(0, 2).toUpperCase())}</div>`;
+      ? `<img class="qv-hero-img" src="${esc(menu.image_data)}" alt="${esc(menu.name)}" />`
+      : `<div class="qv-hero-placeholder">${esc(menu.name.slice(0, 2).toUpperCase())}</div>`;
+
+    const metaBadges = [
+      menu.is_best_seller ? `<span class="tag tag-maroon">Best Seller</span>` : '',
+      menu.avg_rating ? `<span class="tag tag-green">★ ${menu.avg_rating.toFixed(1)} (${menu.rating_count})</span>` : '',
+      menu.total_qty > 0 ? `<span class="tag tag-dibatalkan">${menu.total_qty} terjual</span>` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     panel.innerHTML = `
       <div class="sheet-handle"></div>
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px;">
+      <div class="qv-header">
         ${thumbHtml}
-        <div style="flex:1;">
-          <h2 style="margin:0 0 4px;font-size:20px;font-weight:800;">${esc(menu.name)}</h2>
-          <div class="price-text" style="font-size:16px;">${formatRupiah(selectedVariant?.price || 0)}</div>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--ink-secondary);">${esc(menu.description)}</p>
+        <div style="flex:1;min-width:0;">
+          ${metaBadges ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">${metaBadges}</div>` : ''}
+          <h2 style="margin:0 0 4px;font-size:21px;font-weight:800;">${esc(menu.name)}</h2>
+          <div class="price-text" style="font-size:17px;">${formatRupiah(selectedVariant?.price || 0)}</div>
+          <p style="margin:6px 0 0;font-size:12px;color:var(--ink-secondary);line-height:1.45;">${esc(menu.description)}</p>
         </div>
       </div>
 
@@ -200,8 +209,9 @@ export function openMenuSheet(
       render();
     });
 
-    panel.querySelector('#sheet-add-btn')?.addEventListener('click', () => {
+    panel.querySelector<HTMLButtonElement>('#sheet-add-btn')?.addEventListener('click', (e) => {
       if (!selectedVariant) return;
+      const btnEl = e.currentTarget as HTMLElement;
       const addons: CartAddon[] = [];
       for (const a of eligibleAddons) {
         const q = addonQty.get(a.id) || 0;
@@ -228,6 +238,7 @@ export function openMenuSheet(
         sauce_choice: selectedSauce,
         addons,
       });
+      flyToCart(btnEl, menu.image_data || menu.name.slice(0, 2));
       closeSheet();
     });
   };

@@ -1,8 +1,9 @@
 import type { CatalogMenu, PublicCatalogResponse } from '../../lib/types.ts';
-import { addToCart, calcCartTotal, loadCart } from '../../lib/cart.ts';
+import { addToCart, loadCart } from '../../lib/cart.ts';
 import { esc, formatRupiah } from '../../lib/format.ts';
 import { attachHideOnScrollHeader } from '../../lib/gestures.ts';
 import { openMenuSheet } from '../../components/menu-sheet.ts';
+import { syncStickyCartBar } from '../../components/sticky-cart-bar.ts';
 import { showToast } from '../../components/toast.ts';
 import { navigate } from '../../router.ts';
 
@@ -20,19 +21,7 @@ export function renderPublicHome(
   const render = (): void => {
     const cart = loadCart();
     const cartCount = cart.reduce((s, i) => s + i.qty, 0);
-    const cartTotal = calcCartTotal(cart);
-    document.querySelector('.floating-cart-bar')?.remove();
-    if (cartCount > 0) {
-      const bar = document.createElement('button');
-      bar.type = 'button';
-      bar.className = 'floating-cart-bar';
-      bar.innerHTML = `
-        <span>${cartCount} item di keranjang</span>
-        <span class="mono">${formatRupiah(cartTotal)} · Pesan →</span>
-      `;
-      bar.addEventListener('click', () => navigate('/keranjang'));
-      document.body.appendChild(bar);
-    }
+    syncStickyCartBar();
     const featured = catalog.menus.filter((m) => m.is_best_seller);
     const heroMenus = featured.length > 0 ? featured : catalog.menus.slice(0, 3);
     const listMenus =
@@ -148,7 +137,7 @@ export function renderPublicHome(
               ? `<img class="menu-thumb" src="${esc(m.image_data)}" alt="${esc(m.name)}" />`
               : `<div class="menu-thumb">${esc(m.name.slice(0, 2).toUpperCase())}</div>`;
             return `
-              <div class="menu-row-card">
+              <div class="menu-row-card" data-open-menu="${m.id}" style="cursor:pointer;">
                 ${thumb}
                 <div class="menu-row-info">
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -191,7 +180,8 @@ export function renderPublicHome(
     });
 
     container.querySelectorAll<HTMLElement>('[data-open-menu]').forEach((el) => {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
         const mid = Number(el.dataset.openMenu);
         const menu = catalog.menus.find((m) => m.id === mid);
         if (!menu || !canOrderMenu(menu)) return;
@@ -199,6 +189,7 @@ export function renderPublicHome(
           addToCart(item);
           showToast(`${item.menu_name} masuk keranjang`);
           onCartUpdated();
+          syncStickyCartBar();
           render();
         });
       });

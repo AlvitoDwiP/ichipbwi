@@ -2,6 +2,7 @@ import type { CatalogMenu, PublicCatalogResponse } from '../../lib/types.ts';
 import { addToCart } from '../../lib/cart.ts';
 import { esc, formatRupiah } from '../../lib/format.ts';
 import { openMenuSheet } from '../../components/menu-sheet.ts';
+import { syncStickyCartBar } from '../../components/sticky-cart-bar.ts';
 import { showToast } from '../../components/toast.ts';
 
 export function renderPublicMenu(
@@ -12,6 +13,8 @@ export function renderPublicMenu(
   const canOrderMenu = (m: CatalogMenu): boolean =>
     (catalog.ready_open && m.is_ready_available) ||
     (catalog.open_batches.length > 0 && m.is_po_available);
+
+  syncStickyCartBar();
 
   container.innerHTML = `
     <h1 class="hero-headline" style="font-size:26px;">Menu ichip</h1>
@@ -43,7 +46,7 @@ export function renderPublicMenu(
                       ? `<span class="tag tag-dibatalkan">Habis</span>`
                       : '';
                 return `
-                  <div class="menu-row-card">
+                  <div class="menu-row-card" data-open-menu="${m.id}" style="cursor:pointer;">
                     ${thumb}
                     <div class="menu-row-info">
                       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -64,15 +67,17 @@ export function renderPublicMenu(
       .join('')}
   `;
 
-  container.querySelectorAll<HTMLButtonElement>('[data-open-menu]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mid = Number(btn.dataset.openMenu);
+  container.querySelectorAll<HTMLElement>('[data-open-menu]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const mid = Number(el.dataset.openMenu);
       const menu = catalog.menus.find((m) => m.id === mid);
       if (!menu || !canOrderMenu(menu)) return;
       openMenuSheet(menu, catalog.addons, (item) => {
         addToCart(item);
         showToast(`${item.menu_name} masuk keranjang`);
         onCartUpdated();
+        syncStickyCartBar();
       });
     });
   });

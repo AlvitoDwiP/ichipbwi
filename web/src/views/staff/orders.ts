@@ -133,6 +133,7 @@ export function renderStaffOrders(
   const render = (): void => {
     const filters = [
       { id: 'aktif', label: 'Aktif' },
+      { id: 'semua', label: 'Semua' },
       { id: 'baru', label: 'Baru' },
       { id: 'disiapkan', label: 'Disiapkan' },
       { id: 'selesai', label: 'Selesai' },
@@ -153,7 +154,7 @@ export function renderStaffOrders(
     container.innerHTML = `
       <div class="sticky-top">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h1 class="hero-headline" style="font-size:22px;margin:0;">Pesanan</h1>
+          <h1 class="hero-headline" style="font-size:22px;margin:0;">Pesanan <span class="mono" style="font-size:14px;color:var(--ink-secondary);font-weight:700;">(${orders.length})</span></h1>
           <button type="button" class="icon-btn" style="width:36px;height:36px;font-weight:800;color:var(--brand-maroon);" id="ord-help-btn" aria-label="Bantuan">?</button>
         </div>
 
@@ -176,7 +177,7 @@ export function renderStaffOrders(
           ? skeletonCardsHtml(3)
           : orders.length === 0
             ? `<div class="card empty-state">Tidak ada pesanan pada filter ini.</div>`
-            : orders
+            : `<div class="orders-grid">${orders
                 .map((o) => {
                   const nextStatus = o.status === 'baru' ? 'disiapkan' : o.status === 'disiapkan' ? 'selesai' : null;
                   const nextLabel = nextStatus === 'disiapkan' ? 'Siapkan' : nextStatus === 'selesai' ? 'Selesai' : '';
@@ -196,13 +197,13 @@ export function renderStaffOrders(
                     : '';
 
                   return `
-                    <article class="card">
-                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">
-                        <div>
-                          <div style="font-weight:800;font-size:15px;">${esc(o.customer_name)}</div>
-                          <div class="mono" style="font-size:11px;color:var(--ink-secondary);">${esc(o.code)}</div>
+                    <article class="card order-card-compact">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px;">
+                        <div style="min-width:0;">
+                          <div style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(o.customer_name)}</div>
+                          <div class="mono" style="font-size:10.5px;color:var(--ink-secondary);">${esc(o.code)}</div>
                         </div>
-                        <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+                        <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;">
                           <span class="tag tag-${esc(o.status)}">${esc(statusLabel(o.status))}</span>
                           <span class="tag ${o.order_type === 'po' ? 'tag-maroon' : 'tag-green'}">
                             ${o.order_type === 'po' ? `PO ${esc(o.batch_name || '')}` : 'Ready'}
@@ -210,36 +211,36 @@ export function renderStaffOrders(
                         </div>
                       </div>
 
-                      <div style="font-size:13px;margin-bottom:8px;">
+                      <div style="font-size:12px;line-height:1.4;margin-bottom:6px;">
                         ${o.items
                           .map(
                             (it) =>
                               `<div>• <strong>${esc(it.menu_name)}</strong> (${esc(it.variant_label)}) ×${it.qty}${it.sauce_choice ? ` · ${esc(it.sauce_choice)}` : ''}</div>`
                           )
                           .join('')}
-                        ${o.delivery_type === 'delivery' ? `<div style="font-size:12px;color:var(--ink-secondary);margin-top:4px;">Antar: ${esc(o.delivery_address || '-')} (Ongkir ${formatRupiah(o.delivery_fee)})</div>` : ''}
-                        ${o.notes ? `<div style="font-size:12px;color:var(--ink-secondary);">Catatan: ${esc(o.notes)}</div>` : ''}
+                        ${o.delivery_type === 'delivery' ? `<div style="font-size:11px;color:var(--ink-secondary);margin-top:2px;">Antar: ${esc(o.delivery_address || '-')} (Ongkir ${formatRupiah(o.delivery_fee)})</div>` : ''}
+                        ${o.notes ? `<div style="font-size:11px;color:var(--ink-secondary);">Catatan: ${esc(o.notes)}</div>` : ''}
                       </div>
 
-                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                        <span class="price-text">${formatRupiah(o.total_amount)}</span>
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <span class="price-text" style="font-size:14px;">${formatRupiah(o.total_amount)}</span>
                         <span class="tag ${o.payment_status === 'paid' ? 'tag-green' : 'tag-baru'}">
-                          ${esc(paymentLabel(o.payment_status))}${o.payment_status !== 'paid' ? ` · Kurang ${formatRupiah(Math.max(0, o.total_amount - o.paid_amount))}` : ''}
+                          ${esc(paymentLabel(o.payment_status))}${o.payment_status !== 'paid' ? ` · -${formatRupiah(Math.max(0, o.total_amount - o.paid_amount))}` : ''}
                         </span>
                       </div>
 
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
                         ${nextStatus ? `<button type="button" class="btn-sm btn-sm-maroon" data-advance="${o.id}" data-next="${nextStatus}">${nextLabel}</button>` : ''}
                         ${o.status !== 'dibatalkan' && o.payment_status !== 'paid' ? `<button type="button" class="btn-sm btn-sm-green" data-pay="${o.id}">+ Bayar</button>` : ''}
                         ${o.status !== 'dibatalkan' ? `<button type="button" class="btn-sm" data-edit="${o.id}">Edit</button>` : ''}
-                        ${waUrl ? `<a class="btn-sm" href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer">Kirim WA</a>` : ''}
+                        ${waUrl ? `<a class="btn-sm" href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer">WA</a>` : ''}
                         ${o.status !== 'dibatalkan' ? `<button type="button" class="btn-sm" data-cancel="${o.id}">Batal</button>` : ''}
                         ${user.role === 'admin' ? `<button type="button" class="btn-sm" style="color:var(--brand-maroon);" data-del="${o.id}">Hapus</button>` : ''}
                       </div>
                     </article>
                   `;
                 })
-                .join('')
+                .join('')}</div>`
       }
     `;
 

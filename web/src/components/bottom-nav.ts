@@ -45,11 +45,15 @@ export function staffNavTabs(role: 'admin' | 'kasir'): NavTab[] {
   ];
 }
 
+// Remember previous pill rect across re-renders so the maroon pill glides smoothly sideways
+let lastPillRect: { left: number; width: number; groupKey: string } | null = null;
+
 export function renderBottomNav(
   tabs: NavTab[],
   activePath: string,
   onNavigate: (path: string) => void
 ): HTMLElement {
+  const groupKey = tabs.map((t) => t.id).join('|');
   const wrap = document.createElement('div');
   wrap.className = 'bottom-nav-wrap';
 
@@ -57,27 +61,70 @@ export function renderBottomNav(
   nav.className = 'bottom-nav';
   nav.setAttribute('aria-label', 'Navigasi Utama');
 
-  nav.innerHTML = tabs
-    .map((tab) => {
-      const active = activePath === tab.path || (tab.path !== '/' && activePath.startsWith(tab.path));
-      const badgeHtml =
-        tab.badge && tab.badge > 0
-          ? `<span class="badge-count" style="top:2px;right:6px;">${tab.badge}</span>`
-          : '';
-      return `
-        <button type="button" class="nav-item ${active ? 'active' : ''}" data-path="${esc(tab.path)}">
-          ${tab.iconSvg}
-          <span class="nav-label">${esc(tab.label)}</span>
-          ${badgeHtml}
-        </button>
-      `;
-    })
-    .join('');
+  nav.innerHTML =
+    `<span class="nav-slider" aria-hidden="true"></span>` +
+    tabs
+      .map((tab) => {
+        const active = activePath === tab.path || (tab.path !== '/' && activePath.startsWith(tab.path));
+        const badgeHtml =
+          tab.badge && tab.badge > 0
+            ? `<span class="badge-count">${tab.badge}</span>`
+            : '';
+        return `
+          <button type="button" class="nav-item ${active ? 'active' : ''}" data-path="${esc(tab.path)}">
+            ${tab.iconSvg}
+            <span class="nav-label">${esc(tab.label)}</span>
+            ${badgeHtml}
+          </button>
+        `;
+      })
+      .join('');
+
+  const slider = nav.querySelector<HTMLElement>('.nav-slider')!;
+
+  const syncSlider = (animate: boolean): void => {
+    const activeBtn = nav.querySelector<HTMLButtonElement>('.nav-item.active');
+    if (!activeBtn) return;
+    const targetLeft = activeBtn.offsetLeft;
+    const targetWidth = activeBtn.offsetWidth;
+
+    if (animate && lastPillRect && lastPillRect.groupKey === groupKey) {
+      // Start at previous tab's position without transition, then glide smoothly to the new tab
+      slider.style.transition = 'none';
+      slider.style.transform = `translateX(${lastPillRect.left}px)`;
+      slider.style.width = `${lastPillRect.width}px`;
+      void slider.offsetWidth; // force reflow
+      slider.style.transition = '';
+      slider.style.transform = `translateX(${targetLeft}px)`;
+      slider.style.width = `${targetWidth}px`;
+    } else {
+      slider.style.transition = 'none';
+      slider.style.transform = `translateX(${targetLeft}px)`;
+      slider.style.width = `${targetWidth}px`;
+      requestAnimationFrame(() => {
+        slider.style.transition = '';
+      });
+    }
+
+    lastPillRect = { left: targetLeft, width: targetWidth, groupKey };
+  };
+
+  requestAnimationFrame(() => syncSlider(true));
 
   nav.querySelectorAll<HTMLButtonElement>('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       const path = btn.dataset.path;
-      if (path) onNavigate(path);
+      if (!path) return;
+      // Capture current active rect right before navigation
+      const currentActive = nav.querySelector<HTMLButtonElement>('.nav-item.active');
+      if (currentActive) {
+        lastPillRect = {
+          left: currentActive.offsetLeft,
+          width: currentActive.offsetWidth,
+          groupKey,
+        };
+      }
+      onNavigate(path);
     });
   });
 

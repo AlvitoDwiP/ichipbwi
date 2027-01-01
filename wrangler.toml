@@ -4,6 +4,7 @@ compatibility_date = "2026-01-01"
 
 [build]
 command = "cd api && worker-build --release"
+watch_dir = "api/src"
 
 [assets]
 directory = "./dist"
