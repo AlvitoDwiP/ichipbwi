@@ -1,3 +1,5 @@
+pub mod domain;
+
 use worker::*;
 
 #[event(fetch)]
